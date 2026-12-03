@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.3 | by M61
+/* 选中文字助手 v1.1.4 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -889,8 +889,8 @@
       const s = host.getSelection();
       const hasSelection = s && !s.isCollapsed && s.rangeCount > 0;
       const target = config.persistentEye ? visibleFloor() : null;
-      floating.hidden = config.persistentEye ? !target : !raw || !!hasSelection;
-      if (!floating.hidden) setEyeState(floating, config.persistentEye ? rawViews.get(target.id)?.preview === target.area : true, true);
+      floating.hidden = config.persistentEye ? !raw && !target : !raw || !!hasSelection;
+      if (!floating.hidden) setEyeState(floating, !!raw, true);
       if (picked) {
         const isRaw = rawViews.get(picked.id)?.preview === picked.area;
         setEyeState(eye, isRaw);
@@ -953,7 +953,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.3] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.4] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
@@ -1025,6 +1025,7 @@
     if (suppressClick) { suppressClick = false; return; }
     if (blocked() || pending || panelMode) return;
     if (!config.persistentEye) { restoreRaw(); schedule(); return; }
+    if (raw) { restoreRaw(); schedule(); return; }
     const target = visibleFloor();
     if (!target) { schedule(); return; }
     if (rawViews.has(target.id)) { restoreRaw(target.id); schedule(); return; }
