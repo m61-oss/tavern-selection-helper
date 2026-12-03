@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.16 | by M61
+/* 选中文字助手 v1.1.17 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.16', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.17', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -296,9 +296,9 @@
     #tsd-toolbar,#tsd-float,#tsd-confirm,#tsd-notice{box-sizing:border-box;letter-spacing:0;font-family:system-ui,sans-serif;color:var(--SmartThemeBodyColor,#eee)}
     #tsd-toolbar[hidden],#tsd-toolbar button[hidden],#tsd-float[hidden],#tsd-confirm[hidden],#tsd-notice[hidden],#tsd-panel[hidden],#tsd-panel [hidden]{display:none!important}
     #tsd-toolbar,#tsd-float{position:fixed;z-index:2147483000;background:#252525e0;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .88);border:1px solid var(--SmartThemeBorderColor,#777);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:none;user-select:none;-webkit-user-select:none}
-    #tsd-toolbar{display:flex;border-radius:99px;padding:3px 5px;gap:3px}
+    #tsd-toolbar{display:flex;border-radius:6px;padding:0;gap:4px}
     #tsd-toolbar button,#tsd-float{box-sizing:border-box;min-width:0;min-height:0;margin:0;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;color:inherit;font-size:15px;line-height:1;box-shadow:none;text-shadow:none}
-    #tsd-toolbar button{border:0;border-radius:50%;background:transparent;touch-action:manipulation}
+    #tsd-toolbar button{border:0;border-radius:4px;background:transparent;touch-action:manipulation}
     #tsd-toolbar button:hover,#tsd-float:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
@@ -369,7 +369,7 @@
     #tsd-toolbar,#tsd-dialog,#tsd-notice,#tsd-panel-dialog,#tsd-panel.tsd-picker #tsd-panel-dialog{
       background:#252525eb;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .92);
       color:var(--tsd-text);border-color:var(--tsd-border);
-      backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+      backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
       box-shadow:0 8px 24px #0002,inset 0 1px 0 color-mix(in srgb,var(--tsd-text) 8%,transparent);
     }
     #tsd-toolbar,#tsd-panel.tsd-picker #tsd-panel-dialog{
@@ -390,9 +390,19 @@
     #tsd-panel header{padding:12px 16px;border-bottom-color:var(--tsd-line)}
     #tsd-panel .tsd-icon{border-radius:50%}
     #tsd-panel button:hover:not(:disabled){background:var(--tsd-hover)}
-    #tsd-toggles{padding:8px 0;border:0;margin-bottom:6px}
+    #tsd-toggles{padding:4px 0 16px;border:0;margin-bottom:4px}
+    #tsd-toggles h4,#tsd-phrases-heading{margin:8px 0;font-size:13px;font-weight:500;color:var(--tsd-text)}
+    #tsd-toggles label{position:relative;min-height:52px;padding:4px 2px;gap:16px}
+    #tsd-toggles .tsd-feature-name{display:flex;align-items:center;gap:12px;min-width:0;line-height:1.5}
+    #tsd-toggles .tsd-feature-name i{width:18px;flex:none;text-align:center;opacity:.75}
     #tsd-toggles label+label{border-top:1px solid var(--tsd-line)}
-    #tsd-toggles input{width:18px;height:18px;accent-color:var(--tsd-text)}
+    #tsd-toggles input{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:24px;margin:0;opacity:0;cursor:pointer;z-index:1}
+    #tsd-toggles .tsd-switch{position:relative;width:40px;height:24px;flex:none;border-radius:99px;border:1px solid color-mix(in srgb,var(--tsd-text) 24%,transparent);background:var(--tsd-hover);box-sizing:border-box;pointer-events:none}
+    #tsd-toggles .tsd-switch::before{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--tsd-text);opacity:.65}
+    #tsd-toggles input:checked+.tsd-switch{background:var(--tsd-text);border-color:var(--tsd-text)}
+    #tsd-toggles input:checked+.tsd-switch::before{left:19px;opacity:1;background:var(--SmartThemeBlurTintColor,#252525)}
+    #tsd-toggles input:focus-visible+.tsd-switch{outline:2px solid var(--tsd-text);outline-offset:3px}
+    #tsd-panel.tsd-picker #tsd-phrases-heading{display:none}
     #tsd-group-tabs{gap:4px}
     #tsd-group-tabs button{border:0;border-radius:99px;padding:6px 12px}
     #tsd-group-tabs button[aria-selected=true]{background:var(--tsd-active);font-weight:500}
@@ -438,13 +448,20 @@
   const panelClose = iconButton('tsd-panel-close', '关闭', 'fa-xmark', panelHeader); panelClose.className = 'tsd-icon';
   const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
   const toggles = make('div', 'tsd-toggles', panelScroll);
-  function featureToggle(id, title, checked) {
-    const label = make('label', '', toggles); label.textContent = title;
-    const input = make('input', id, label); input.type = 'checkbox'; input.checked = checked; return input;
+  make('h4', '', toggles).textContent = '功能开关';
+  function featureToggle(id, title, checked, icon) {
+    const label = make('label', '', toggles);
+    const name = make('span', '', label); name.className = 'tsd-feature-name';
+    const glyph = make('i', '', name); glyph.className = `fa-solid ${icon}`; glyph.setAttribute('aria-hidden', 'true');
+    make('span', '', name).textContent = title;
+    const input = make('input', id, label); input.type = 'checkbox'; input.setAttribute('role', 'switch'); input.checked = checked;
+    const track = make('span', '', label); track.className = 'tsd-switch'; track.setAttribute('aria-hidden', 'true');
+    return input;
   }
-  const deleteToggle = featureToggle('tsd-enable-delete', '删除', config.deleteEnabled);
-  const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled);
-  const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye);
+  const deleteToggle = featureToggle('tsd-enable-delete', '删除', config.deleteEnabled, 'fa-trash-can');
+  const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
+  const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
+  make('h4', 'tsd-phrases-heading', panelScroll).textContent = '快捷语';
   const panelTools = make('div', 'tsd-panel-tools', panelScroll);
   const tabs = make('div', 'tsd-group-tabs', panelTools); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷语分组');
   const groupAdd = iconButton('tsd-group-add', '添加分组', 'fa-plus', panelTools); groupAdd.className = 'tsd-icon';
@@ -1097,7 +1114,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.16] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.17] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
