@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.8 | by M61
+/* 选中文字助手 v1.1.9 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.9', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -301,7 +301,7 @@
     #tsd-toolbar button{border:0;border-radius:4px;background:transparent;touch-action:manipulation}
     #tsd-toolbar button:hover,#tsd-float:hover{opacity:.7}
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-    #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none}
+    #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
     #tsd-delete{color:#ef9999!important}
     .tsd-raw{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal;user-select:text!important;-webkit-user-select:text!important;font:inherit;line-height:inherit;min-height:1.5em}
     .tsd-source-hidden{display:none!important}
@@ -368,6 +368,8 @@
   const trash = iconButton('tsd-delete', '删除选中文字', 'fa-trash-can', toolbar);
   const replace = iconButton('tsd-replace', '替换选中文字', 'fa-right-left', toolbar);
   const floating = iconButton('tsd-float', '当前为原文，恢复正常显示（可拖动）', 'fa-eye-slash', null); floating.hidden = true;
+  floating.classList.add('tsd-floating-ball');
+  function floatingManagedExternally() { return floating.isConnected && floating.parentNode !== doc.body; }
   const overlay = make('div', 'tsd-confirm'); overlay.hidden = true;
   const dialog = make('div', 'tsd-dialog', overlay); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-labelledby', 'tsd-heading');
   const heading = make('h3', 'tsd-heading', dialog); heading.textContent = '删除这段文字？';
@@ -979,7 +981,7 @@
         placeToolbar({ x: rect.right + 12, y }, v);
         }
       }
-      if (!floating.hidden) {
+      if (!floating.hidden && !floatingManagedExternally()) {
         const v = viewport();
         const bounds = floating.getBoundingClientRect();
         floatPosition = clampPoint(floatPosition?.x ?? v.left + v.width - bounds.width - 16, floatPosition?.y ?? v.top + v.height / 2, bounds.width, bounds.height, v);
@@ -1026,7 +1028,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.8] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.9] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
@@ -1081,12 +1083,14 @@
     finally { busy = false; pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule(); }
   });
   listen(floating, 'pointerdown', e => {
+    if (floatingManagedExternally()) { suppressClick = false; return; }
     if (e.button !== 0) return;
     e.preventDefault(); suppressClick = false;
     const rect = floating.getBoundingClientRect(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: rect.left, top: rect.top, moved: false };
     floating.setPointerCapture(e.pointerId);
   });
   listen(floating, 'pointermove', e => {
+    if (floatingManagedExternally()) { drag = null; return; }
     if (!drag || drag.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 6) drag.moved = true;
@@ -1136,6 +1140,8 @@
     if (disposed || !doc.body) return;
     let repaired = false;
     for (const node of nodes) {
+      // A collector may legitimately reparent the eye; only repair detached eyes.
+      if (node === floating && node.isConnected) continue;
       if (node.parentNode !== doc.body) { doc.body.append(node); repaired = true; }
     }
     if (repaired || resume) {
