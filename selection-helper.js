@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.4 | by M61
+/* 选中文字助手 v1.1.5 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.5', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -471,7 +471,7 @@
   listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
   listen(persistentEyeToggle, 'change', () => {
     config.persistentEye = persistentEyeToggle.checked;
-    if (!config.persistentEye) restoreRaw();
+    if (!config.persistentEye) restoreRaw(undefined, true);
     saveConfig();
   });
   listen(groupAdd, 'click', () => openEditor('group'));
@@ -777,7 +777,7 @@
     return { ...snap, start: located?.start ?? start, end: located?.end ?? end, mapped: !!located, area, selected: range.toString(), range: range.cloneRange() };
   }
   function clearSelection() { endpointMemory = null; host.getSelection()?.removeAllRanges(); picked = null; }
-  function restoreRaw(id) {
+  function restoreRaw(id, returnPosition = false) {
     const views = id === undefined ? [...rawViews.values()] : [rawViews.get(id)].filter(Boolean);
     if (!views.length) return;
     for (const view of views) {
@@ -785,15 +785,26 @@
     }
     raw = [...rawViews.values()].at(-1) || null;
     clearSelection(); floating.hidden = true;
+    if (returnPosition) {
+      for (const { element, left, top } of views[0].scrollPositions) {
+        if (element.isConnected) element.scrollTo({ left, top, behavior: 'instant' });
+      }
+    }
   }
   function showRaw(p) {
     const source = p.area;
+    const scrollPositions = [];
+    for (let element = source.parentElement; element; element = element.parentElement) {
+      if (element === doc.scrollingElement || element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth) {
+        scrollPositions.push({ element, left: element.scrollLeft, top: element.scrollTop });
+      }
+    }
     const text = doc.createElement('div'); text.className = 'tsd-raw'; text.textContent = p.text;
     const typography = host.getComputedStyle(source);
     for (const property of ['font-family', 'font-size', 'font-weight', 'font-style', 'font-stretch', 'line-height', 'letter-spacing', 'word-spacing']) {
       text.style.setProperty(property, typography.getPropertyValue(property));
     }
-    source.after(text); source.classList.add('tsd-source-hidden'); raw = { source, preview: text, snap: p };
+    source.after(text); source.classList.add('tsd-source-hidden'); raw = { source, preview: text, snap: p, scrollPositions };
     rawViews.set(p.id, raw); clearSelection();
     return text;
   }
@@ -924,7 +935,7 @@
   listen(eye, 'click', () => {
     const p = captureSelection();
     if (!p || blocked() || !sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return; }
-    if (rawViews.get(p.id)?.preview === p.area) { restoreRaw(p.id); schedule(); return; }
+    if (rawViews.get(p.id)?.preview === p.area) { restoreRaw(p.id, true); schedule(); return; }
     const location = locateSource(p.area, p.range, p.text) || locateRenderedContext(p.area, p.range, p.text, true);
     restoreRaw();
     const text = showRaw(p);
@@ -953,7 +964,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.4] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.5] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
@@ -1024,11 +1035,11 @@
   listen(floating, 'click', () => {
     if (suppressClick) { suppressClick = false; return; }
     if (blocked() || pending || panelMode) return;
-    if (!config.persistentEye) { restoreRaw(); schedule(); return; }
-    if (raw) { restoreRaw(); schedule(); return; }
+    if (!config.persistentEye) { restoreRaw(undefined, true); schedule(); return; }
+    if (raw) { restoreRaw(undefined, true); schedule(); return; }
     const target = visibleFloor();
     if (!target) { schedule(); return; }
-    if (rawViews.has(target.id)) { restoreRaw(target.id); schedule(); return; }
+    if (rawViews.has(target.id)) { restoreRaw(target.id, true); schedule(); return; }
     const snap = snapshot(target.id);
     if (!snap || snap.editing) { notify('当前楼层暂时无法查看原文。'); schedule(); return; }
     const before = target.area.getBoundingClientRect().top;
