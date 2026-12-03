@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.11 | by M61
+/* 选中文字助手 v1.1.12 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.11', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.12', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -958,9 +958,19 @@
         // Restore can measure a hidden eye as 50px; match the collector's scale.
         const transform = host.getComputedStyle(floating).transform;
         const scale = transform === 'none' ? 1 : Math.hypot(new host.DOMMatrixReadOnly(transform).a, new host.DOMMatrixReadOnly(transform).b);
-        const size = `${34 / (scale || 1)}px`;
+        const pixels = 34 / (scale || 1);
+        const size = `${pixels}px`;
         if (floating.style.getPropertyValue('--tsd-captured-size') !== size) floating.style.setProperty('--tsd-captured-size', size);
-      } else if (floating.style.getPropertyValue('--tsd-captured-size')) floating.style.removeProperty('--tsd-captured-size');
+        // The collector emits invalid "--3px" margins when enlarging a 28px ball.
+        // Logical margins keep its scale and reserve the full visual footprint.
+        const margin = `${(34 - pixels) / 2}px`;
+        for (const property of ['margin-inline', 'margin-block']) {
+          if (floating.style.getPropertyValue(property) !== margin) floating.style.setProperty(property, margin, 'important');
+        }
+      } else if (floating.style.getPropertyValue('--tsd-captured-size')) {
+        floating.style.removeProperty('--tsd-captured-size');
+        floating.style.removeProperty('margin-inline'); floating.style.removeProperty('margin-block');
+      }
       if (pending || !panel.hidden || !notice.hidden) layoutOverlays();
       if (generating || busy || pending || !panel.hidden) {
         hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true;
@@ -1037,7 +1047,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.11] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.12] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
