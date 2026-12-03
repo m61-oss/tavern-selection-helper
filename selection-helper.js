@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.10 | by M61
+/* 选中文字助手 v1.1.11 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.10', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.11', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -302,6 +302,8 @@
     #tsd-toolbar button:hover,#tsd-float:hover{opacity:.7}
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
+    #tsd-float{color:var(--SmartThemeBodyColor,#eee)}
+    .captured-balls-container > #tsd-float{width:var(--tsd-captured-size,28px);height:var(--tsd-captured-size,28px)}
     #tsd-delete{color:#ef9999!important}
     .tsd-raw{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal;user-select:text!important;-webkit-user-select:text!important;font:inherit;line-height:inherit;min-height:1.5em}
     .tsd-source-hidden{display:none!important}
@@ -952,6 +954,13 @@
     try {
       trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled;
       eye.hidden = config.persistentEye;
+      if (floating.parentElement?.classList.contains('captured-balls-container')) {
+        // Restore can measure a hidden eye as 50px; match the collector's scale.
+        const transform = host.getComputedStyle(floating).transform;
+        const scale = transform === 'none' ? 1 : Math.hypot(new host.DOMMatrixReadOnly(transform).a, new host.DOMMatrixReadOnly(transform).b);
+        const size = `${34 / (scale || 1)}px`;
+        if (floating.style.getPropertyValue('--tsd-captured-size') !== size) floating.style.setProperty('--tsd-captured-size', size);
+      } else if (floating.style.getPropertyValue('--tsd-captured-size')) floating.style.removeProperty('--tsd-captured-size');
       if (pending || !panel.hidden || !notice.hidden) layoutOverlays();
       if (generating || busy || pending || !panel.hidden) {
         hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true;
@@ -1028,7 +1037,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.10] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.11] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
