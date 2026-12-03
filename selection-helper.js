@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.13 | by M61
+/* 选中文字助手 v1.1.14 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.13', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.14', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -302,7 +302,7 @@
     #tsd-toolbar button:hover,#tsd-float:hover{opacity:.7}
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
-    #tsd-float{color:var(--SmartThemeBodyColor,#eee);background:transparent;border:1px solid var(--SmartThemeBorderColor,#777);backdrop-filter:none;-webkit-backdrop-filter:none}
+    #tsd-float{color:var(--SmartThemeBodyColor,#eee);background:transparent;border:1px solid currentColor;backdrop-filter:none;-webkit-backdrop-filter:none}
     .captured-balls-container > #tsd-float{width:var(--tsd-captured-size,28px);height:var(--tsd-captured-size,28px)}
     #tsd-delete{color:#ef9999!important}
     .tsd-raw{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal;user-select:text!important;-webkit-user-select:text!important;font:inherit;line-height:inherit;min-height:1.5em}
@@ -1047,7 +1047,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.13] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.14] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
