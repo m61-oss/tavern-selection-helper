@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.1 | by M61
+/* 选中文字助手 v1.1.2 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -225,6 +225,8 @@
     groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
       id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
     })) : [] };
+  const defaultGroupId = 'm61-default';
+  if (!config.groups.some(g => g.id === defaultGroupId)) config.groups.unshift({ id: defaultGroupId, name: '默认分组', phrases: [] });
   let activeGroup = config.groups[0]?.id, panelMode = null, editorState = null;
   const uid = () => host.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   function saveConfig() {
@@ -418,6 +420,7 @@
     if (!currentGroup()) activeGroup = config.groups[0]?.id;
     const group = currentGroup();
     groupEdit.disabled = groupDelete.disabled = phraseAdd.disabled = !group;
+    groupDelete.disabled = !group || group.id === defaultGroupId;
     groupActions.hidden = !managing || !!editorState;
     tabs.replaceChildren(); phraseList.replaceChildren();
     for (const g of config.groups) {
@@ -468,6 +471,7 @@
   listen(groupAdd, 'click', () => openEditor('group'));
   listen(groupEdit, 'click', () => openEditor('group', currentGroup()));
   listen(groupDelete, 'click', () => {
+    if (!currentGroup() || activeGroup === defaultGroupId) return;
     if (!host.confirm('删除这个分组及其中所有快捷语？')) return;
     config.groups = config.groups.filter(g => g.id !== activeGroup); saveConfig(); renderPanel();
   });
@@ -907,7 +911,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.1] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.2] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
