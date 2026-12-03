@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.2 | by M61
+/* 选中文字助手 v1.1.3 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -210,6 +210,7 @@
     return;
   }
   let raw = null, picked = null, pending = null, busy = false, generating = false, frame = 0, disposed = false;
+  const rawViews = new Map();
   let floatPosition = null, drag = null, suppressClick = false;
   let endpointMemory = null;
   let hiddenReason = '等待选区', lastGenerationEvent = '无', updateError = null;
@@ -221,7 +222,7 @@
     config = readVariables && writeVariables ? readVariables({ type: 'script' })[settingsKey] : JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null');
   } catch (e) { console.warn('[Selection Helper] Settings read failed', e); }
   config = config && typeof config === 'object' ? config : {};
-  config = { deleteEnabled: config.deleteEnabled !== false, replaceEnabled: config.replaceEnabled !== false,
+  config = { deleteEnabled: config.deleteEnabled !== false, replaceEnabled: config.replaceEnabled !== false, persistentEye: config.persistentEye === true,
     groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
       id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
     })) : [] };
@@ -389,8 +390,7 @@
   }
   const deleteToggle = featureToggle('tsd-enable-delete', '删除', config.deleteEnabled);
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled);
-  const eyeLabel = make('label', '', toggles); eyeLabel.textContent = '查看原文';
-  const eyeStatus = make('span', '', eyeLabel); eyeStatus.textContent = '始终开启';
+  const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye);
   const panelTools = make('div', 'tsd-panel-tools', panelScroll);
   const tabs = make('div', 'tsd-group-tabs', panelTools); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷语分组');
   const groupAdd = iconButton('tsd-group-add', '添加分组', 'fa-plus', panelTools); groupAdd.className = 'tsd-icon';
@@ -443,6 +443,7 @@
     empty.hidden = !!editorState || !!group?.phrases.length;
     empty.textContent = !config.groups.length ? '暂无分组' : '暂无快捷语';
     deleteToggle.checked = config.deleteEnabled; replaceToggle.checked = config.replaceEnabled;
+    persistentEyeToggle.checked = config.persistentEye;
     layoutOverlays();
   }
   function openPanel(mode) {
@@ -468,6 +469,11 @@
   }
   listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
   listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
+  listen(persistentEyeToggle, 'change', () => {
+    config.persistentEye = persistentEyeToggle.checked;
+    if (!config.persistentEye) restoreRaw();
+    saveConfig();
+  });
   listen(groupAdd, 'click', () => openEditor('group'));
   listen(groupEdit, 'click', () => openEditor('group', currentGroup()));
   listen(groupDelete, 'click', () => {
@@ -759,7 +765,8 @@
     if (!current) return null;
     const { id, area, range } = current;
     const snap = snapshot(id); if (!snap) return null;
-    if (raw?.preview === area && !sameSnapshot(raw.snap, snap)) {
+    const view = rawViews.get(id);
+    if (view?.preview === area && !sameSnapshot(view.snap, snap)) {
       restoreRaw(); notify('消息已变化，请重新选择。'); schedule(); return null;
     }
     const prefix = doc.createRange(); prefix.selectNodeContents(area); prefix.setEnd(range.startContainer, range.startOffset);
@@ -770,10 +777,49 @@
     return { ...snap, start: located?.start ?? start, end: located?.end ?? end, mapped: !!located, area, selected: range.toString(), range: range.cloneRange() };
   }
   function clearSelection() { endpointMemory = null; host.getSelection()?.removeAllRanges(); picked = null; }
-  function restoreRaw() {
-    if (!raw) return;
-    raw.source.classList.remove('tsd-source-hidden'); raw.preview.remove(); raw = null;
+  function restoreRaw(id) {
+    const views = id === undefined ? [...rawViews.values()] : [rawViews.get(id)].filter(Boolean);
+    if (!views.length) return;
+    for (const view of views) {
+      view.source.classList.remove('tsd-source-hidden'); view.preview.remove(); rawViews.delete(view.snap.id);
+    }
+    raw = [...rawViews.values()].at(-1) || null;
     clearSelection(); floating.hidden = true;
+  }
+  function showRaw(p) {
+    const source = p.area;
+    const text = doc.createElement('div'); text.className = 'tsd-raw'; text.textContent = p.text;
+    const typography = host.getComputedStyle(source);
+    for (const property of ['font-family', 'font-size', 'font-weight', 'font-style', 'font-stretch', 'line-height', 'letter-spacing', 'word-spacing']) {
+      text.style.setProperty(property, typography.getPropertyValue(property));
+    }
+    source.after(text); source.classList.add('tsd-source-hidden'); raw = { source, preview: text, snap: p };
+    rawViews.set(p.id, raw); clearSelection();
+    return text;
+  }
+  function visibleFloor() {
+    const chat = doc.querySelector('#chat');
+    if (!chat) return null;
+    const v = viewport(), bounds = chat.getBoundingClientRect();
+    const top = Math.max(v.top, bounds.top), bottom = Math.min(v.top + v.height, bounds.bottom);
+    const left = Math.max(v.left, bounds.left), right = Math.min(v.left + v.width, bounds.right);
+    if (bottom <= top || right <= left) return null;
+    const middle = (top + bottom) / 2;
+    let best = null, distance = Infinity;
+    for (const row of chat.querySelectorAll('.mes[mesid]')) {
+      const rect = row.getBoundingClientRect(), id = Number(row.getAttribute('mesid'));
+      if (!Number.isInteger(id) || id < 0 || !row.getClientRects().length || rect.bottom <= top || rect.top >= bottom || rect.right <= left || rect.left >= right || row.querySelector('.edit_textarea')) continue;
+      const area = rawViews.get(id)?.preview || row.querySelector('.mes_text');
+      if (!area?.isConnected) continue;
+      const d = Math.max(rect.top - middle, middle - rect.bottom, 0);
+      if (d < distance) { distance = d; best = { id, area }; }
+    }
+    return best;
+  }
+  function setEyeState(button, isRaw, draggable = false) {
+    button.title = (isRaw ? '当前为原文，恢复正常显示' : '当前为正常显示，查看原文') + (draggable ? '（可拖动）' : '');
+    button.setAttribute('aria-label', button.title); button.setAttribute('aria-pressed', String(isRaw));
+    button.firstElementChild.className = `fa-solid ${isRaw ? 'fa-eye-slash' : 'fa-eye'}`;
   }
   function closeConfirm() {
     if (busy) return;
@@ -830,6 +876,7 @@
     frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; if (disposed) return;
     try {
       trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled;
+      eye.hidden = config.persistentEye;
       if (pending || !panel.hidden || !notice.hidden) layoutOverlays();
       if (generating || busy || pending || !panel.hidden) {
         hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true;
@@ -838,24 +885,26 @@
       }
       picked = readSelection();
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
-      toolbar.hidden = !picked;
+      toolbar.hidden = !picked || (eye.hidden && trash.hidden && replace.hidden);
       const s = host.getSelection();
       const hasSelection = s && !s.isCollapsed && s.rangeCount > 0;
-      floating.hidden = !raw || !!hasSelection;
+      const target = config.persistentEye ? visibleFloor() : null;
+      floating.hidden = config.persistentEye ? !target : !raw || !!hasSelection;
+      if (!floating.hidden) setEyeState(floating, config.persistentEye ? rawViews.get(target.id)?.preview === target.area : true, true);
       if (picked) {
-        const isRaw = raw?.preview === picked.area;
-        eye.title = isRaw ? '当前为原文，恢复正常显示' : '当前为正常显示，查看原文'; eye.setAttribute('aria-label', eye.title);
-        eye.setAttribute('aria-pressed', String(isRaw));
-        eye.firstElementChild.className = `fa-solid ${isRaw ? 'fa-eye-slash' : 'fa-eye'}`;
+        const isRaw = rawViews.get(picked.id)?.preview === picked.area;
+        setEyeState(eye, isRaw);
         const tail = picked.range.cloneRange(); tail.collapse(false);
         let rect = tail.getBoundingClientRect();
         if (!rect.height) { const rects = picked.range.getClientRects(); rect = rects[rects.length - 1]; }
-        if (!rect) { hiddenReason = '选区没有坐标'; toolbar.hidden = true; return; }
+        if (!rect) { hiddenReason = '选区没有坐标'; toolbar.hidden = true; }
         const v = viewport();
-        if (rect.bottom < v.top || rect.top > v.top + v.height) { hiddenReason = '选区末尾在屏幕外'; toolbar.hidden = true; return; }
+        if (rect && (rect.bottom < v.top || rect.top > v.top + v.height)) { hiddenReason = '选区末尾在屏幕外'; toolbar.hidden = true; }
+        if (!toolbar.hidden && rect) {
         const height = toolbar.getBoundingClientRect().height;
         const y = rect.bottom + 22 + height + 8 > v.top + v.height ? rect.top - height - 16 : rect.bottom + 22;
         placeToolbar({ x: rect.right + 12, y }, v);
+        }
       }
       if (!floating.hidden) {
         const v = viewport();
@@ -866,7 +915,7 @@
     } catch (e) { hiddenReason = '界面更新报错'; updateError = String(e); toolbar.hidden = floating.hidden = true; console.warn('[Selection Delete]', e); }
     // Other plugins may create or move their controls after selectionchange.
     // Recheck geometry only while our toolbar is visible.
-    if (!toolbar.hidden && !disposed) avoidanceTimer = host.setTimeout(schedule, 350);
+    if ((!toolbar.hidden || config.persistentEye && !floating.hidden) && !disposed) avoidanceTimer = host.setTimeout(schedule, 350);
   }
   function schedule() { if (!frame && !disposed) frame = host.requestAnimationFrame(update); }
   // Prevent toolbar pointer focus from collapsing the native text selection.
@@ -875,17 +924,10 @@
   listen(eye, 'click', () => {
     const p = captureSelection();
     if (!p || blocked() || !sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return; }
-    if (raw?.preview === p.area) { restoreRaw(); schedule(); return; }
+    if (rawViews.get(p.id)?.preview === p.area) { restoreRaw(p.id); schedule(); return; }
     const location = locateSource(p.area, p.range, p.text) || locateRenderedContext(p.area, p.range, p.text, true);
     restoreRaw();
-    const source = p.area;
-    const text = doc.createElement('div'); text.className = 'tsd-raw'; text.textContent = p.text;
-    const typography = host.getComputedStyle(source);
-    for (const property of ['font-family', 'font-size', 'font-weight', 'font-style', 'font-stretch', 'line-height', 'letter-spacing', 'word-spacing']) {
-      text.style.setProperty(property, typography.getPropertyValue(property));
-    }
-    source.after(text); source.classList.add('tsd-source-hidden'); raw = { source, preview: text, snap: p };
-    clearSelection();
+    const text = showRaw(p);
     if (location && text.firstChild) {
       const range = doc.createRange();
       range.setStart(text.firstChild, location.start); range.setEnd(text.firstChild, location.end);
@@ -911,7 +953,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.2] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.3] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
@@ -979,7 +1021,23 @@
   });
   listen(floating, 'pointerup', e => { if (drag?.id === e.pointerId) { suppressClick = drag.moved; drag = null; } });
   listen(floating, 'pointercancel', () => { drag = null; suppressClick = true; });
-  listen(floating, 'click', () => { if (suppressClick) { suppressClick = false; return; } restoreRaw(); schedule(); });
+  listen(floating, 'click', () => {
+    if (suppressClick) { suppressClick = false; return; }
+    if (blocked() || pending || panelMode) return;
+    if (!config.persistentEye) { restoreRaw(); schedule(); return; }
+    const target = visibleFloor();
+    if (!target) { schedule(); return; }
+    if (rawViews.has(target.id)) { restoreRaw(target.id); schedule(); return; }
+    const snap = snapshot(target.id);
+    if (!snap || snap.editing) { notify('当前楼层暂时无法查看原文。'); schedule(); return; }
+    const before = target.area.getBoundingClientRect().top;
+    const preview = showRaw({ ...snap, area: target.area });
+    const delta = preview.getBoundingClientRect().top - before;
+    // Keep the floor's position when its original text changes the layout.
+    const chat = doc.querySelector('#chat');
+    if (chat && delta) chat.scrollTop += delta;
+    schedule();
+  });
   listen(doc, 'selectionchange', () => { protectEndpoints(); schedule(); });
   listen(doc, 'scroll', schedule, { capture: true, passive: true });
   listen(host, 'resize', schedule);
