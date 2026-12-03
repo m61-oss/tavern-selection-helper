@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.6 | by M61
+/* 选中文字助手 v1.1.7 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.6', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -832,16 +832,60 @@
         containers.push({ element, offset: y - top });
       }
     }
-    return { row, fraction: rect.height ? (y - rect.top) / rect.height : 0, containers };
+    const area = target.area, candidates = [], walker = doc.createTreeWalker(area, 4);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.data.trim() || node.parentElement.closest('script,style,textarea,button')) continue;
+      const range = doc.createRange(); range.selectNodeContents(node);
+      if (!range.getClientRects().length) continue;
+      const bounds = range.getBoundingClientRect();
+      if (bounds.bottom < Math.max(chat.top, v.top) || bounds.top > Math.min(chat.bottom, v.top + v.height)) continue;
+      // Find a character near the reading line even in a single long raw text node.
+      let low = 0, high = node.length - 1;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        range.setStart(node, middle); range.setEnd(node, middle + 1);
+        if (range.getBoundingClientRect().bottom < y) low = middle + 1; else high = middle;
+      }
+      range.setStart(node, low); range.setEnd(node, low + 1);
+      const point = range.getBoundingClientRect();
+      const lineStart = node.data.lastIndexOf('\n', low - 1) + 1;
+      const lineEnd = node.data.indexOf('\n', low);
+      const start = Math.max(lineStart, low - 32), end = Math.min(lineEnd < 0 ? node.length : lineEnd, low + 48);
+      const snippet = node.data.slice(start, end);
+      if (snippet.trim().length < 8) continue;
+      candidates.push({ snippet, offset: low - start, y: point.top, distance: Math.abs(point.top - y) });
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    return { row, fraction: rect.height ? (y - rect.top) / rect.height : 0, containers, candidates };
   }
   function preserveReadingPosition(anchor) {
     if (!anchor?.row.isConnected) return;
+    const id = Number(anchor.row.getAttribute('mesid'));
+    const area = rawViews.get(id)?.preview || anchor.row.querySelector('.mes_text');
+    const nodes = [], walker = doc.createTreeWalker(area, 4);
+    let node, text = '';
+    while ((node = walker.nextNode())) { nodes.push({ node, start: text.length }); text += node.data; }
+    let match = null;
+    for (const candidate of anchor.candidates) {
+      const at = text.indexOf(candidate.snippet);
+      if (at < 0 || text.indexOf(candidate.snippet, at + 1) >= 0) continue;
+      const offset = at + candidate.offset;
+      const entry = nodes.find(item => item.start <= offset && item.start + item.node.length > offset);
+      if (!entry) continue;
+      const range = doc.createRange();
+      range.setStart(entry.node, offset - entry.start); range.setEnd(entry.node, offset - entry.start + 1);
+      if (!range.getClientRects().length || !range.getBoundingClientRect().height) continue;
+      match = { range, y: candidate.y }; break;
+    }
     // Recompute geometry from inner to outer scroll containers after reflow.
     for (const { element, offset } of anchor.containers) {
       if (!element.isConnected) continue;
       const rect = anchor.row.getBoundingClientRect();
       const top = element === doc.scrollingElement ? 0 : element.getBoundingClientRect().top;
-      element.scrollTo({ top: element.scrollTop + rect.top + rect.height * anchor.fraction - top - offset,
+      const delta = match ? match.range.getBoundingClientRect().top - match.y
+        : rect.top + rect.height * anchor.fraction - top - offset;
+      element.scrollTo({ top: element.scrollTop + delta,
         left: element.scrollLeft, behavior: 'instant' });
     }
   }
@@ -982,7 +1026,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.6] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.7] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
