@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.15 | by M61
+/* 选中文字助手 v1.1.16 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.15', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.16', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -296,15 +296,15 @@
     #tsd-toolbar,#tsd-float,#tsd-confirm,#tsd-notice{box-sizing:border-box;letter-spacing:0;font-family:system-ui,sans-serif;color:var(--SmartThemeBodyColor,#eee)}
     #tsd-toolbar[hidden],#tsd-toolbar button[hidden],#tsd-float[hidden],#tsd-confirm[hidden],#tsd-notice[hidden],#tsd-panel[hidden],#tsd-panel [hidden]{display:none!important}
     #tsd-toolbar,#tsd-float{position:fixed;z-index:2147483000;background:#252525e0;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .88);border:1px solid var(--SmartThemeBorderColor,#777);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:none;user-select:none;-webkit-user-select:none}
-    #tsd-toolbar{display:flex;border-radius:6px;padding:0;gap:4px}
+    #tsd-toolbar{display:flex;border-radius:99px;padding:3px 5px;gap:3px}
     #tsd-toolbar button,#tsd-float{box-sizing:border-box;min-width:0;min-height:0;margin:0;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;color:inherit;font-size:15px;line-height:1;box-shadow:none;text-shadow:none}
-    #tsd-toolbar button{border:0;border-radius:4px;background:transparent;touch-action:manipulation}
-    #tsd-toolbar button:hover,#tsd-float:hover{opacity:.7}
+    #tsd-toolbar button{border:0;border-radius:50%;background:transparent;touch-action:manipulation}
+    #tsd-toolbar button:hover,#tsd-float:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
     #tsd-float{color:var(--SmartThemeBodyColor,#eee);background:transparent;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 45%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
     .captured-balls-container > #tsd-float{width:var(--tsd-captured-size,28px);height:var(--tsd-captured-size,28px)}
-    #tsd-delete{color:#ef9999!important}
+    #tsd-delete{color:inherit}
     .tsd-raw{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal;user-select:text!important;-webkit-user-select:text!important;font:inherit;line-height:inherit;min-height:1.5em}
     .tsd-source-hidden{display:none!important}
     #tsd-confirm{position:fixed;z-index:2147483100;background:#0009;display:flex;align-items:center;justify-content:center;padding:12px;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
@@ -358,6 +358,56 @@
     #tsd-edit-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
     #tsd-edit-actions button{padding:8px 16px;min-height:44px;background:transparent;border:1px solid var(--SmartThemeBorderColor,#777);border-radius:4px}
     #tsd-edit-error{color:#ef9999;overflow-wrap:anywhere;margin-top:8px}
+    #tsd-toolbar,#tsd-float,#tsd-confirm,#tsd-notice,#tsd-panel{
+      --tsd-text:var(--SmartThemeBodyColor,#eee);
+      --tsd-border:color-mix(in srgb,var(--tsd-text) 12%,transparent);
+      --tsd-line:color-mix(in srgb,var(--tsd-text) 8%,transparent);
+      --tsd-veil:color-mix(in srgb,var(--tsd-text) 4%,transparent);
+      --tsd-hover:color-mix(in srgb,var(--tsd-text) 10%,transparent);
+      --tsd-active:color-mix(in srgb,var(--tsd-text) 14%,transparent);
+    }
+    #tsd-toolbar,#tsd-dialog,#tsd-notice,#tsd-panel-dialog,#tsd-panel.tsd-picker #tsd-panel-dialog{
+      background:#252525eb;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .92);
+      color:var(--tsd-text);border-color:var(--tsd-border);
+      backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+      box-shadow:0 8px 24px #0002,inset 0 1px 0 color-mix(in srgb,var(--tsd-text) 8%,transparent);
+    }
+    #tsd-toolbar,#tsd-panel.tsd-picker #tsd-panel-dialog{
+      background:#252525d6;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .84);
+    }
+    #tsd-toolbar button,#tsd-panel button,#tsd-actions button{transition:background-color .15s ease,color .15s ease,border-color .15s ease}
+    #tsd-confirm,#tsd-panel:not(.tsd-picker){background:#0005}
+    #tsd-dialog{border-radius:16px;padding:18px 20px;font-size:14px;line-height:1.55}
+    #tsd-dialog h3,#tsd-panel h3{font-size:16px;font-weight:500}
+    #tsd-preview{padding:12px 14px;background:var(--tsd-veil);border:1px solid var(--tsd-line);border-radius:10px}
+    #tsd-actions{gap:10px}
+    #tsd-actions button,#tsd-edit-actions button{border-color:var(--tsd-border);border-radius:99px;font-size:14px}
+    #tsd-actions #tsd-accept,#tsd-edit-save{background:var(--tsd-active);color:var(--tsd-text);border-color:color-mix(in srgb,var(--tsd-text) 20%,transparent);font-weight:500}
+    #tsd-actions button:hover:not(:disabled){background:var(--tsd-hover)}
+    #tsd-actions #tsd-accept:hover:not(:disabled){background:color-mix(in srgb,var(--tsd-text) 20%,transparent)}
+    #tsd-notice{border-radius:10px}
+    #tsd-panel-dialog{border-radius:16px;font-size:14px}
+    #tsd-panel header{padding:12px 16px;border-bottom-color:var(--tsd-line)}
+    #tsd-panel .tsd-icon{border-radius:50%}
+    #tsd-panel button:hover:not(:disabled){background:var(--tsd-hover)}
+    #tsd-toggles{padding:8px 0;border:0;margin-bottom:6px}
+    #tsd-toggles label+label{border-top:1px solid var(--tsd-line)}
+    #tsd-toggles input{width:18px;height:18px;accent-color:var(--tsd-text)}
+    #tsd-group-tabs{gap:4px}
+    #tsd-group-tabs button{border:0;border-radius:99px;padding:6px 12px}
+    #tsd-group-tabs button[aria-selected=true]{background:var(--tsd-active);font-weight:500}
+    #tsd-group-actions{border-bottom-color:var(--tsd-line);padding-bottom:8px}
+    .tsd-phrase-row{border:1px solid var(--tsd-line);border-radius:10px;background:var(--tsd-veil);padding:4px 8px;margin-bottom:6px}
+    .tsd-phrase-text{padding:8px 4px}
+    #tsd-panel.tsd-picker #tsd-panel-dialog{border-radius:14px}
+    #tsd-panel.tsd-picker #tsd-panel-scroll{padding:4px 10px 10px}
+    #tsd-panel.tsd-picker #tsd-panel-tools{padding:2px 30px 6px 0;border-bottom:1px solid var(--tsd-line)}
+    #tsd-panel.tsd-picker .tsd-phrase-row{background:transparent;border-radius:0;margin:0}
+    #tsd-panel.tsd-picker .tsd-phrase-use{border-color:var(--tsd-border);background:var(--tsd-veil);border-radius:99px}
+    #tsd-panel.tsd-picker .tsd-phrase-use:hover{background:var(--tsd-hover);border-color:color-mix(in srgb,var(--tsd-text) 22%,transparent)}
+    #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
+    @media(prefers-reduced-motion:reduce){#tsd-toolbar button,#tsd-panel button,#tsd-actions button{transition:none}}
+    @media(hover:hover){#tsd-float:hover{background:transparent}}
   `;
   const toolbar = make('div', 'tsd-toolbar');
   toolbar.setAttribute('role', 'toolbar'); toolbar.setAttribute('aria-label', '选中文字操作'); toolbar.hidden = true;
@@ -1047,7 +1097,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.15] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.16] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
