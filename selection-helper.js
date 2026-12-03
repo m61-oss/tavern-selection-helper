@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.7 | by M61
+/* 选中文字助手 v1.1.8 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -346,9 +346,9 @@
     #tsd-panel.tsd-picker #tsd-panel-scroll{padding:0 6px 6px}
     #tsd-panel.tsd-picker #tsd-panel-tools{padding:2px 30px 0 0}
     #tsd-panel.tsd-picker #tsd-group-tabs button{min-height:32px;padding:4px 8px}
-    #tsd-panel.tsd-picker #tsd-phrase-list{display:flex;flex-wrap:wrap;gap:4px;padding-top:6px}
-    #tsd-panel.tsd-picker .tsd-phrase-row{display:flex;max-width:100%;padding:0;border:0}
-    #tsd-panel.tsd-picker .tsd-phrase-use{min-height:34px;padding:5px 8px}
+    #tsd-panel.tsd-picker #tsd-phrase-list{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;padding-top:8px}
+    #tsd-panel.tsd-picker .tsd-phrase-row{display:flex;max-width:100%;min-width:0;padding:0;border:0}
+    #tsd-panel.tsd-picker .tsd-phrase-use{flex:none;max-width:100%;min-width:36px;min-height:34px;padding:5px 12px;text-align:center;border:1px solid var(--SmartThemeBorderColor,#777);border-radius:18px;background:color-mix(in srgb,currentColor 5%,transparent)}
     #tsd-panel.tsd-picker #tsd-empty{padding:10px 0}
     #tsd-editor label{display:block;margin:16px 0 6px}
     #tsd-editor input,#tsd-editor textarea{display:block;width:100%;font:inherit;color:inherit;background:transparent;border:1px solid var(--SmartThemeBorderColor,#777);border-radius:4px;padding:8px}
@@ -1026,7 +1026,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.7] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.8] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
