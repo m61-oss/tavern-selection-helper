@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.0 | by M61
+/* 选中文字助手 v1.1.1 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.0', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -335,7 +335,18 @@
     #tsd-panel .tsd-phrase-use{flex:1;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 6px;min-height:44px;background:transparent;border:0;border-radius:4px}
     .tsd-phrase-text{flex:1;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 0}
     #tsd-empty{padding:24px 0;text-align:center}
-    #tsd-replace-preview{margin-top:12px;max-height:96px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border-bottom:1px solid var(--SmartThemeBorderColor,#777);padding-bottom:12px}
+    #tsd-panel.tsd-picker{display:block;width:max-content;height:auto;background:transparent;padding:0;user-select:none;-webkit-user-select:none;font-size:14px}
+    #tsd-panel.tsd-picker #tsd-panel-dialog{width:304px;border-radius:6px;background:#25252566;background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#252525) 40%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+    #tsd-panel.tsd-picker header{position:absolute;right:3px;top:3px;padding:0;border:0}
+    #tsd-panel.tsd-picker h3{display:none}
+    #tsd-panel.tsd-picker .tsd-icon{width:30px;height:30px;font-size:14px}
+    #tsd-panel.tsd-picker #tsd-panel-scroll{padding:0 6px 6px}
+    #tsd-panel.tsd-picker #tsd-panel-tools{padding:2px 30px 0 0}
+    #tsd-panel.tsd-picker #tsd-group-tabs button{min-height:32px;padding:4px 8px}
+    #tsd-panel.tsd-picker #tsd-phrase-list{display:flex;flex-wrap:wrap;gap:4px;padding-top:6px}
+    #tsd-panel.tsd-picker .tsd-phrase-row{display:flex;max-width:100%;padding:0;border:0}
+    #tsd-panel.tsd-picker .tsd-phrase-use{min-height:34px;padding:5px 8px}
+    #tsd-panel.tsd-picker #tsd-empty{padding:10px 0}
     #tsd-editor label{display:block;margin:16px 0 6px}
     #tsd-editor input,#tsd-editor textarea{display:block;width:100%;font:inherit;color:inherit;background:transparent;border:1px solid var(--SmartThemeBorderColor,#777);border-radius:4px;padding:8px}
     #tsd-editor textarea{min-height:120px;resize:vertical;white-space:pre-wrap}
@@ -353,7 +364,6 @@
   const eye = iconButton('tsd-eye', '查看原文', 'fa-eye', toolbar);
   const trash = iconButton('tsd-delete', '删除选中文字', 'fa-trash-can', toolbar);
   const replace = iconButton('tsd-replace', '替换选中文字', 'fa-right-left', toolbar);
-  const settingsButton = iconButton('tsd-settings', '选中文字助手设置', 'fa-gear', toolbar);
   const floating = iconButton('tsd-float', '当前为原文，恢复正常显示（可拖动）', 'fa-eye-slash', null); floating.hidden = true;
   const overlay = make('div', 'tsd-confirm'); overlay.hidden = true;
   const dialog = make('div', 'tsd-dialog', overlay); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-labelledby', 'tsd-heading');
@@ -368,10 +378,8 @@
   panelDialog.setAttribute('role', 'dialog'); panelDialog.setAttribute('aria-modal', 'true'); panelDialog.setAttribute('aria-labelledby', 'tsd-panel-title');
   const panelHeader = make('header', '', panelDialog);
   const panelTitle = make('h3', 'tsd-panel-title', panelHeader);
-  const panelSettings = iconButton('tsd-panel-settings', '管理快捷语', 'fa-gear', panelHeader); panelSettings.className = 'tsd-icon';
   const panelClose = iconButton('tsd-panel-close', '关闭', 'fa-xmark', panelHeader); panelClose.className = 'tsd-icon';
   const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
-  const replacementPreview = make('div', 'tsd-replace-preview', panelScroll);
   const toggles = make('div', 'tsd-toggles', panelScroll);
   function featureToggle(id, title, checked) {
     const label = make('label', '', toggles); label.textContent = title;
@@ -403,10 +411,7 @@
   function renderPanel() {
     const managing = panelMode === 'settings';
     panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
-    panelSettings.hidden = managing || !!editorState;
     toggles.hidden = !managing || !!editorState;
-    replacementPreview.hidden = managing || !!editorState;
-    replacementPreview.textContent = pending?.selected || '';
     panelTools.hidden = groupActions.hidden = phraseList.hidden = !!editorState;
     editor.hidden = !editorState;
     groupAdd.hidden = !managing;
@@ -439,7 +444,11 @@
   }
   function openPanel(mode) {
     panelMode = mode; editorState = null; panel.hidden = false; toolbar.hidden = floating.hidden = true;
-    renderPanel(); panelClose.focus({ preventScroll: true }); schedule();
+    panel.classList.toggle('tsd-picker', mode === 'replace');
+    panelDialog.setAttribute('aria-modal', String(mode === 'settings'));
+    renderPanel();
+    if (mode === 'settings') panelClose.focus({ preventScroll: true });
+    schedule();
   }
   function closePanel() {
     if (busy) return;
@@ -485,8 +494,12 @@
   });
   listen(panelClose, 'click', closePanel);
   listen(panel, 'click', e => { if (e.target === panel) closePanel(); });
-  listen(panelSettings, 'click', () => openPanel('settings'));
-  listen(settingsButton, 'click', () => { if (!busy) { pending = null; openPanel('settings'); } });
+  for (const type of ['pointerdown', 'mousedown']) listen(panel, type, e => {
+    if (panelMode === 'replace' && e.target.closest('button')) e.preventDefault();
+  });
+  listen(doc, 'pointerdown', e => {
+    if (panelMode === 'replace' && !panel.contains(e.target) && !toolbar.contains(e.target)) closePanel();
+  }, true);
   if (typeof appendInexistentScriptButtons === 'function' && typeof eventOn === 'function' && typeof getButtonEvent === 'function') {
     try {
       appendInexistentScriptButtons([{ name: '选中文字助手设置', visible: true }]);
@@ -525,7 +538,20 @@
     // when a mobile browser zooms, pans or changes its visible height.
     position(overlay, { x: v.left, y: v.top });
     overlay.style.width = `${v.width}px`; overlay.style.height = `${v.height}px`;
-    position(panel, { x: v.left, y: v.top }); panel.style.width = `${v.width}px`; panel.style.height = `${v.height}px`;
+    if (panelMode === 'replace' && pending) {
+      panel.style.width = `${Math.min(304, Math.max(1, v.width - 16))}px`; panel.style.height = 'auto';
+      panelDialog.style.maxHeight = `${Math.max(1, Math.min(240, v.height - 16))}px`;
+      const rects = [...pending.range.getClientRects()];
+      const visible = rects.filter(r => r.bottom >= v.top && r.top <= v.top + v.height);
+      const rect = visible.at(-1) || rects.at(-1);
+      if (rect) {
+        const height = panel.getBoundingClientRect().height;
+        placeToolbar({ x: rect.right + 12, y: rect.bottom + height + 22 <= v.top + v.height ? rect.bottom + 22 : rect.top - height - 16 }, v, panel, visible);
+      }
+    } else {
+      position(panel, { x: v.left, y: v.top }); panel.style.width = `${v.width}px`; panel.style.height = `${v.height}px`;
+      panelDialog.style.maxHeight = '100%';
+    }
     if (!notice.hidden) {
       const css = host.getComputedStyle(overlay);
       const left = parseFloat(css.paddingLeft) || 12, right = parseFloat(css.paddingRight) || 12;
@@ -751,10 +777,11 @@
   }
   function reset() { restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
   let avoidanceTimer = 0;
-  function placeToolbar(preferred, v) {
-    const bounds = toolbar.getBoundingClientRect(), width = bounds.width, height = bounds.height;
+  function placeToolbar(preferred, v, element = toolbar, selectedRects = []) {
+    const bounds = element.getBoundingClientRect(), width = bounds.width, height = bounds.height;
     const origin = clampPoint(preferred.x, preferred.y, width, height, v);
     const obstacles = new Map(), seen = new Set(), queue = [origin];
+    selectedRects.forEach((rect, index) => obstacles.set(index, rect));
     const overlap = (p, r) => Math.max(0, Math.min(p.x + width + 6, r.right) - Math.max(p.x - 6, r.left)) *
       Math.max(0, Math.min(p.y + height + 6, r.bottom) - Math.max(p.y - 6, r.top));
     let best = origin, bestArea = Infinity;
@@ -767,7 +794,7 @@
       seen.add(key);
       for (const dx of [1, width / 2, width - 1]) for (const dy of [1, height / 2, height - 1]) {
         for (const hit of doc.elementsFromPoint(point.x + dx, point.y + dy)) {
-          if (hit.closest('#tsd-toolbar,#tsd-float,#tsd-confirm,#tsd-notice')) continue;
+          if (hit.closest('#tsd-toolbar,#tsd-float,#tsd-confirm,#tsd-notice,#tsd-panel')) continue;
           for (let el = hit; el && el !== doc.body && el !== doc.documentElement; el = el.parentElement) {
             // The selected message's layout ancestors are not floating controls.
             if (picked?.area && el.contains(picked.area)) continue;
@@ -793,14 +820,18 @@
         }
       }
     }
-    position(toolbar, best);
+    position(element, best);
   }
   function update() {
     frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; if (disposed) return;
     try {
       trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled;
       if (pending || !panel.hidden || !notice.hidden) layoutOverlays();
-      if (generating || busy || pending || !panel.hidden) { hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true; return; }
+      if (generating || busy || pending || !panel.hidden) {
+        hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true;
+        if (panelMode === 'replace' && !busy) avoidanceTimer = host.setTimeout(schedule, 350);
+        return;
+      }
       picked = readSelection();
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
       toolbar.hidden = !picked;
@@ -876,7 +907,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.0] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.1] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
@@ -902,7 +933,7 @@
   listen(doc, 'keydown', e => {
     if (!panel.hidden) {
       if (e.key === 'Escape') { e.preventDefault(); closePanel(); }
-      if (e.key === 'Tab') {
+      if (e.key === 'Tab' && panelMode === 'settings') {
         const controls = [...panel.querySelectorAll('button,input,textarea')].filter(el => !el.disabled && el.getClientRects().length);
         if (controls.length && (e.shiftKey ? doc.activeElement === controls[0] : doc.activeElement === controls.at(-1))) {
           e.preventDefault(); (e.shiftKey ? controls.at(-1) : controls[0]).focus();
