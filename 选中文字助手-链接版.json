@@ -1,0 +1,17 @@
+{
+  "type": "script",
+  "enabled": false,
+  "name": "选中文字助手",
+  "id": "63a2374b-740f-4f30-95e6-9480f519be7f",
+  "content": "import 'https://cdn.jsdelivr.net/gh/m61-oss/tavern-selection-helper@main/selection-helper.js';\n",
+  "info": "by M61",
+  "button": {
+    "enabled": false,
+    "buttons": []
+  },
+  "data": {},
+  "export_with": {
+    "data": true,
+    "button": true
+  }
+}
