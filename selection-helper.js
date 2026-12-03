@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.0.24 | by M61
+/* 选中文字助手 v1.1.0 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.0.24', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.0', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -213,10 +213,33 @@
   let floatPosition = null, drag = null, suppressClick = false;
   let endpointMemory = null;
   let hiddenReason = '等待选区', lastGenerationEvent = '无', updateError = null;
+  const readVariables = typeof getVariables === 'function' ? getVariables : null;
+  const writeVariables = typeof replaceVariables === 'function' ? replaceVariables : null;
+  const settingsKey = 'selectionHelper';
+  let config;
+  try {
+    config = readVariables && writeVariables ? readVariables({ type: 'script' })[settingsKey] : JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null');
+  } catch (e) { console.warn('[Selection Helper] Settings read failed', e); }
+  config = config && typeof config === 'object' ? config : {};
+  config = { deleteEnabled: config.deleteEnabled !== false, replaceEnabled: config.replaceEnabled !== false,
+    groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
+      id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
+    })) : [] };
+  let activeGroup = config.groups[0]?.id, panelMode = null, editorState = null;
+  const uid = () => host.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  function saveConfig() {
+    try {
+      if (readVariables && writeVariables) {
+        const variables = readVariables({ type: 'script' });
+        writeVariables({ ...variables, [settingsKey]: config }, { type: 'script' });
+      } else host.localStorage.setItem('m61-selection-helper', JSON.stringify(config));
+      schedule(); return true;
+    } catch (e) { console.error('[Selection Helper] Settings save failed', e); notify('设置保存失败，请检查浏览器存储或酒馆助手状态。'); return false; }
+  }
   function protectEndpoints() {
     const s = host.getSelection();
     if (!s || s.isCollapsed || s.rangeCount !== 1) { endpointMemory = null; return; }
-    if (pending || busy || !host.navigator.maxTouchPoints) return;
+    if (pending || busy || panelMode || !host.navigator.maxTouchPoints) return;
     let r = s.getRangeAt(0);
     const previous = endpointMemory;
     const area = areaOf(r.startContainer);
@@ -268,7 +291,7 @@
   const style = make('style', 'tsd-style');
   style.textContent = `
     #tsd-toolbar,#tsd-float,#tsd-confirm,#tsd-notice{box-sizing:border-box;letter-spacing:0;font-family:system-ui,sans-serif;color:var(--SmartThemeBodyColor,#eee)}
-    #tsd-toolbar[hidden],#tsd-float[hidden],#tsd-confirm[hidden],#tsd-notice[hidden]{display:none!important}
+    #tsd-toolbar[hidden],#tsd-toolbar button[hidden],#tsd-float[hidden],#tsd-confirm[hidden],#tsd-notice[hidden],#tsd-panel[hidden],#tsd-panel [hidden]{display:none!important}
     #tsd-toolbar,#tsd-float{position:fixed;z-index:2147483000;background:#25252566;background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#252525) 40%,transparent);border:1px solid var(--SmartThemeBorderColor,#777);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:none;user-select:none;-webkit-user-select:none}
     #tsd-toolbar{display:flex;border-radius:6px;padding:0;gap:4px}
     #tsd-toolbar button,#tsd-float{box-sizing:border-box;min-width:0;min-height:0;margin:0;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;color:inherit;font-size:15px;line-height:1;box-shadow:none;text-shadow:none}
@@ -288,6 +311,37 @@
     #tsd-actions #tsd-accept{background:#9c303b;color:white;border-color:#9c303b}
     #tsd-actions button:disabled{opacity:.5;cursor:wait}
     #tsd-notice{position:fixed;z-index:2147483200;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:6px;padding:10px 14px;width:max-content;min-width:0;overflow:auto;overflow-wrap:anywhere;white-space:normal;font-size:14px;line-height:1.5;pointer-events:none}
+    #tsd-panel{position:fixed;z-index:2147483100;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#0009;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));color:var(--SmartThemeBodyColor,#eee);font:16px/1.5 system-ui,sans-serif;letter-spacing:0}
+    #tsd-panel *{box-sizing:border-box;letter-spacing:0;min-width:0}
+    #tsd-panel-dialog{width:480px;max-width:100%;max-height:100%;display:flex;flex-direction:column;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:8px;overflow:hidden}
+    #tsd-panel header{display:flex;align-items:center;gap:8px;padding:12px 16px;flex:none;border-bottom:1px solid var(--SmartThemeBorderColor,#777)}
+    #tsd-panel h3{font-size:18px;line-height:1.4;margin:0;flex:1;overflow-wrap:anywhere;color:inherit}
+    #tsd-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+    #tsd-panel button:focus-visible,#tsd-panel input:focus-visible,#tsd-panel textarea:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+    #tsd-panel button:disabled{opacity:.45;cursor:default}
+    #tsd-panel button:hover:not(:disabled){background:color-mix(in srgb,currentColor 10%,transparent)}
+    #tsd-panel .tsd-icon{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:4px;background:transparent;font-size:16px}
+    #tsd-panel-scroll{overflow:auto;min-height:0;overscroll-behavior:contain;padding:0 16px 16px}
+    #tsd-toggles{padding:8px 0;border-bottom:1px solid var(--SmartThemeBorderColor,#777)}
+    #tsd-toggles label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin:0;cursor:pointer}
+    #tsd-toggles input{width:20px;height:20px;flex:none;accent-color:var(--SmartThemeQuoteColor,#80bfa5)}
+    #tsd-panel-tools{display:flex;align-items:center;gap:4px;padding:8px 0 0}
+    #tsd-group-tabs{display:flex;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;flex:1;scrollbar-width:thin}
+    #tsd-group-tabs button{flex:none;max-width:220px;overflow-wrap:anywhere;min-height:40px;padding:6px 10px;border:0;border-bottom:2px solid transparent;background:transparent;border-radius:0}
+    #tsd-group-tabs button[aria-selected=true]{border-bottom-color:currentColor;font-weight:600}
+    #tsd-group-actions{display:flex;justify-content:flex-end;gap:4px;border-bottom:1px solid var(--SmartThemeBorderColor,#777);padding-bottom:4px}
+    #tsd-phrase-list{padding-top:8px}
+    .tsd-phrase-row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--SmartThemeBorderColor,#777);padding:4px 0}
+    #tsd-panel .tsd-phrase-use{flex:1;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;padding:10px 6px;min-height:44px;background:transparent;border:0;border-radius:4px}
+    .tsd-phrase-text{flex:1;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 0}
+    #tsd-empty{padding:24px 0;text-align:center}
+    #tsd-replace-preview{margin-top:12px;max-height:96px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border-bottom:1px solid var(--SmartThemeBorderColor,#777);padding-bottom:12px}
+    #tsd-editor label{display:block;margin:16px 0 6px}
+    #tsd-editor input,#tsd-editor textarea{display:block;width:100%;font:inherit;color:inherit;background:transparent;border:1px solid var(--SmartThemeBorderColor,#777);border-radius:4px;padding:8px}
+    #tsd-editor textarea{min-height:120px;resize:vertical;white-space:pre-wrap}
+    #tsd-edit-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+    #tsd-edit-actions button{padding:8px 16px;min-height:44px;background:transparent;border:1px solid var(--SmartThemeBorderColor,#777);border-radius:4px}
+    #tsd-edit-error{color:#ef9999;overflow-wrap:anywhere;margin-top:8px}
   `;
   const toolbar = make('div', 'tsd-toolbar');
   toolbar.setAttribute('role', 'toolbar'); toolbar.setAttribute('aria-label', '选中文字操作'); toolbar.hidden = true;
@@ -298,6 +352,8 @@
   }
   const eye = iconButton('tsd-eye', '查看原文', 'fa-eye', toolbar);
   const trash = iconButton('tsd-delete', '删除选中文字', 'fa-trash-can', toolbar);
+  const replace = iconButton('tsd-replace', '替换选中文字', 'fa-right-left', toolbar);
+  const settingsButton = iconButton('tsd-settings', '选中文字助手设置', 'fa-gear', toolbar);
   const floating = iconButton('tsd-float', '当前为原文，恢复正常显示（可拖动）', 'fa-eye-slash', null); floating.hidden = true;
   const overlay = make('div', 'tsd-confirm'); overlay.hidden = true;
   const dialog = make('div', 'tsd-dialog', overlay); dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.setAttribute('aria-labelledby', 'tsd-heading');
@@ -307,6 +363,155 @@
   const cancel = make('button', 'tsd-cancel', actions); cancel.type = 'button'; cancel.textContent = '取消';
   const accept = make('button', 'tsd-accept', actions); accept.type = 'button'; accept.textContent = '删除';
   const notice = make('div', 'tsd-notice'); notice.setAttribute('role', 'status'); notice.hidden = true;
+  const panel = make('div', 'tsd-panel'); panel.hidden = true;
+  const panelDialog = make('div', 'tsd-panel-dialog', panel);
+  panelDialog.setAttribute('role', 'dialog'); panelDialog.setAttribute('aria-modal', 'true'); panelDialog.setAttribute('aria-labelledby', 'tsd-panel-title');
+  const panelHeader = make('header', '', panelDialog);
+  const panelTitle = make('h3', 'tsd-panel-title', panelHeader);
+  const panelSettings = iconButton('tsd-panel-settings', '管理快捷语', 'fa-gear', panelHeader); panelSettings.className = 'tsd-icon';
+  const panelClose = iconButton('tsd-panel-close', '关闭', 'fa-xmark', panelHeader); panelClose.className = 'tsd-icon';
+  const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
+  const replacementPreview = make('div', 'tsd-replace-preview', panelScroll);
+  const toggles = make('div', 'tsd-toggles', panelScroll);
+  function featureToggle(id, title, checked) {
+    const label = make('label', '', toggles); label.textContent = title;
+    const input = make('input', id, label); input.type = 'checkbox'; input.checked = checked; return input;
+  }
+  const deleteToggle = featureToggle('tsd-enable-delete', '删除', config.deleteEnabled);
+  const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled);
+  const eyeLabel = make('label', '', toggles); eyeLabel.textContent = '查看原文';
+  const eyeStatus = make('span', '', eyeLabel); eyeStatus.textContent = '始终开启';
+  const panelTools = make('div', 'tsd-panel-tools', panelScroll);
+  const tabs = make('div', 'tsd-group-tabs', panelTools); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷语分组');
+  const groupAdd = iconButton('tsd-group-add', '添加分组', 'fa-plus', panelTools); groupAdd.className = 'tsd-icon';
+  const groupActions = make('div', 'tsd-group-actions', panelScroll);
+  const groupEdit = iconButton('tsd-group-edit', '重命名分组', 'fa-pen', groupActions); groupEdit.className = 'tsd-icon';
+  const groupDelete = iconButton('tsd-group-delete', '删除分组', 'fa-trash-can', groupActions); groupDelete.className = 'tsd-icon';
+  const phraseAdd = iconButton('tsd-phrase-add', '添加快捷语', 'fa-plus', groupActions); phraseAdd.className = 'tsd-icon';
+  const phraseList = make('div', 'tsd-phrase-list', panelScroll);
+  const empty = make('div', 'tsd-empty', panelScroll);
+  const editor = make('form', 'tsd-editor', panelScroll); editor.hidden = true;
+  const editNameLabel = make('label', '', editor); editNameLabel.textContent = '分组名称'; editNameLabel.htmlFor = 'tsd-edit-name';
+  const editName = make('input', 'tsd-edit-name', editor); editName.maxLength = 80;
+  const editTextLabel = make('label', '', editor); editTextLabel.textContent = '快捷语内容'; editTextLabel.htmlFor = 'tsd-edit-text';
+  const editText = make('textarea', 'tsd-edit-text', editor);
+  const editError = make('div', 'tsd-edit-error', editor); editError.setAttribute('role', 'alert');
+  const editActions = make('div', 'tsd-edit-actions', editor);
+  const editCancel = make('button', 'tsd-edit-cancel', editActions); editCancel.type = 'button'; editCancel.textContent = '取消';
+  const editSave = make('button', 'tsd-edit-save', editActions); editSave.type = 'submit'; editSave.textContent = '保存';
+  const currentGroup = () => config.groups.find(g => g.id === activeGroup);
+  function renderPanel() {
+    const managing = panelMode === 'settings';
+    panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
+    panelSettings.hidden = managing || !!editorState;
+    toggles.hidden = !managing || !!editorState;
+    replacementPreview.hidden = managing || !!editorState;
+    replacementPreview.textContent = pending?.selected || '';
+    panelTools.hidden = groupActions.hidden = phraseList.hidden = !!editorState;
+    editor.hidden = !editorState;
+    groupAdd.hidden = !managing;
+    if (!currentGroup()) activeGroup = config.groups[0]?.id;
+    const group = currentGroup();
+    groupEdit.disabled = groupDelete.disabled = phraseAdd.disabled = !group;
+    groupActions.hidden = !managing || !!editorState;
+    tabs.replaceChildren(); phraseList.replaceChildren();
+    for (const g of config.groups) {
+      const tab = make('button', '', tabs); tab.type = 'button'; tab.textContent = g.name;
+      tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(g.id === activeGroup));
+      tab.onclick = () => { activeGroup = g.id; renderPanel(); };
+    }
+    for (const phrase of group?.phrases || []) {
+      const row = make('div', '', phraseList); row.className = 'tsd-phrase-row';
+      if (managing) {
+        const label = make('span', '', row); label.className = 'tsd-phrase-text'; label.textContent = phrase.text;
+        const edit = iconButton('', '编辑快捷语', 'fa-pen', row); edit.className = 'tsd-icon'; edit.onclick = () => openEditor('phrase', phrase);
+        const remove = iconButton('', '删除快捷语', 'fa-trash-can', row); remove.className = 'tsd-icon';
+        remove.onclick = () => { if (!host.confirm('删除这条快捷语？')) return; group.phrases = group.phrases.filter(p => p.id !== phrase.id); saveConfig(); renderPanel(); };
+      } else {
+        const use = make('button', '', row); use.type = 'button'; use.className = 'tsd-phrase-use'; use.textContent = phrase.text;
+        use.onclick = () => commitReplacement(phrase.text);
+      }
+    }
+    empty.hidden = !!editorState || !!group?.phrases.length;
+    empty.textContent = !config.groups.length ? '暂无分组' : '暂无快捷语';
+    deleteToggle.checked = config.deleteEnabled; replaceToggle.checked = config.replaceEnabled;
+    layoutOverlays();
+  }
+  function openPanel(mode) {
+    panelMode = mode; editorState = null; panel.hidden = false; toolbar.hidden = floating.hidden = true;
+    renderPanel(); panelClose.focus({ preventScroll: true }); schedule();
+  }
+  function closePanel() {
+    if (busy) return;
+    panel.hidden = true; panelMode = null; editorState = null; pending = null; schedule();
+  }
+  function openEditor(kind, item = null) {
+    editorState = { kind, id: item?.id, group: activeGroup };
+    editNameLabel.hidden = editName.hidden = kind !== 'group';
+    editTextLabel.hidden = editText.hidden = kind !== 'phrase';
+    editName.value = kind === 'group' ? item?.name || '' : '';
+    editText.value = kind === 'phrase' ? item?.text || '' : '';
+    editError.textContent = ''; renderPanel();
+    (kind === 'group' ? editName : editText).focus({ preventScroll: true });
+  }
+  listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
+  listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
+  listen(groupAdd, 'click', () => openEditor('group'));
+  listen(groupEdit, 'click', () => openEditor('group', currentGroup()));
+  listen(groupDelete, 'click', () => {
+    if (!host.confirm('删除这个分组及其中所有快捷语？')) return;
+    config.groups = config.groups.filter(g => g.id !== activeGroup); saveConfig(); renderPanel();
+  });
+  listen(phraseAdd, 'click', () => openEditor('phrase'));
+  listen(editCancel, 'click', () => { editorState = null; renderPanel(); panelClose.focus({ preventScroll: true }); });
+  listen(editor, 'submit', e => {
+    e.preventDefault();
+    if (!editorState) return;
+    const { kind, id, group: groupId } = editorState;
+    const value = kind === 'group' ? editName.value.trim() : editText.value;
+    if (!value.trim()) { editError.textContent = kind === 'group' ? '请输入分组名称。' : '请输入快捷语内容。'; return; }
+    if (kind === 'group') {
+      const group = config.groups.find(g => g.id === id);
+      if (group) group.name = value;
+      else { const group = { id: uid(), name: value, phrases: [] }; config.groups.push(group); activeGroup = group.id; }
+    } else {
+      const group = config.groups.find(g => g.id === groupId);
+      if (!group) { editError.textContent = '分组已不存在。'; return; }
+      const phrase = group.phrases.find(p => p.id === id);
+      if (phrase) phrase.text = value; else group.phrases.push({ id: uid(), text: value });
+    }
+    if (!saveConfig()) return;
+    editorState = null; renderPanel(); panelClose.focus({ preventScroll: true });
+  });
+  listen(panelClose, 'click', closePanel);
+  listen(panel, 'click', e => { if (e.target === panel) closePanel(); });
+  listen(panelSettings, 'click', () => openPanel('settings'));
+  listen(settingsButton, 'click', () => { if (!busy) { pending = null; openPanel('settings'); } });
+  if (typeof appendInexistentScriptButtons === 'function' && typeof eventOn === 'function' && typeof getButtonEvent === 'function') {
+    try {
+      appendInexistentScriptButtons([{ name: '选中文字助手设置', visible: true }]);
+      const subscription = eventOn(getButtonEvent('选中文字助手设置'), () => { if (!busy) { pending = null; openPanel('settings'); } });
+      off.push(() => subscription?.stop?.());
+    } catch (e) { console.warn('[Selection Helper] Settings button registration failed', e); }
+  }
+  async function commitReplacement(value) {
+    const p = pending;
+    if (!p || busy || !config.replaceEnabled) return;
+    if (blocked() || !sameSnapshot(p, snapshot(p.id))) { closePanel(); notify('消息或聊天已变化，已取消替换，请重新选择。'); return; }
+    const located = p.area.isConnected && locateSource(p.area, p.range, p.text);
+    if (p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
+      closePanel(); notify('显示内容已变化，请重新选择，或点眼睛查看原文。'); return;
+    }
+    busy = true;
+    panel.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    try {
+      deleteSlice(p.text, p.start, p.end);
+      const next = p.text.slice(0, p.start) + value + p.text.slice(p.end);
+      restoreRaw(); clearSelection();
+      await setMessages([{ message_id: p.id, message: next }], { refresh: 'affected' });
+    } catch (e) { console.error('[Selection Helper]', e); notify('替换或保存失败，请核对消息后再试。'); }
+    finally { busy = false; panel.querySelectorAll('button').forEach(button => { button.disabled = false; }); closePanel(); }
+  }
   let noticeTimer;
   function notify(text) { notice.textContent = text; notice.hidden = false; layoutOverlays(); host.clearTimeout(noticeTimer); noticeTimer = host.setTimeout(() => { notice.hidden = true; }, 6000); }
   function viewport() {
@@ -320,6 +525,7 @@
     // when a mobile browser zooms, pans or changes its visible height.
     position(overlay, { x: v.left, y: v.top });
     overlay.style.width = `${v.width}px`; overlay.style.height = `${v.height}px`;
+    position(panel, { x: v.left, y: v.top }); panel.style.width = `${v.width}px`; panel.style.height = `${v.height}px`;
     if (!notice.hidden) {
       const css = host.getComputedStyle(overlay);
       const left = parseFloat(css.paddingLeft) || 12, right = parseFloat(css.paddingRight) || 12;
@@ -543,7 +749,7 @@
     if (busy) return;
     pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule();
   }
-  function reset() { restoreRaw(); clearSelection(); pending = null; overlay.hidden = true; toolbar.hidden = floating.hidden = true; schedule(); }
+  function reset() { restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
   let avoidanceTimer = 0;
   function placeToolbar(preferred, v) {
     const bounds = toolbar.getBoundingClientRect(), width = bounds.width, height = bounds.height;
@@ -592,8 +798,9 @@
   function update() {
     frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; if (disposed) return;
     try {
-      if (pending || !notice.hidden) layoutOverlays();
-      if (generating || busy || pending) { hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '确认框打开'; toolbar.hidden = floating.hidden = true; return; }
+      trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled;
+      if (pending || !panel.hidden || !notice.hidden) layoutOverlays();
+      if (generating || busy || pending || !panel.hidden) { hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true; return; }
       picked = readSelection();
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
       toolbar.hidden = !picked;
@@ -662,13 +869,14 @@
     schedule();
   });
   listen(trash, 'click', () => {
+    if (!config.deleteEnabled) return;
     const p = captureSelection();
     if (!p || blocked()) return;
     if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return; }
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Delete 1.0.24] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.0] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
@@ -678,9 +886,30 @@
     // Focus only a button, never an input, so the keyboard stays closed.
     cancel.focus({ preventScroll: true });
   });
+  listen(replace, 'click', () => {
+    if (!config.replaceEnabled) return;
+    const p = captureSelection();
+    if (!p || blocked()) return;
+    if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); return; }
+    const located = locateSource(p.area, p.range, p.text);
+    if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
+      notify('无法准确定位原文，请点眼睛查看原文后重新选择。'); return;
+    }
+    pending = p; openPanel('replace');
+  });
   listen(cancel, 'click', closeConfirm);
   listen(overlay, 'click', e => { if (e.target === overlay) closeConfirm(); });
   listen(doc, 'keydown', e => {
+    if (!panel.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closePanel(); }
+      if (e.key === 'Tab') {
+        const controls = [...panel.querySelectorAll('button,input,textarea')].filter(el => !el.disabled && el.getClientRects().length);
+        if (controls.length && (e.shiftKey ? doc.activeElement === controls[0] : doc.activeElement === controls.at(-1))) {
+          e.preventDefault(); (e.shiftKey ? controls.at(-1) : controls[0]).focus();
+        }
+      }
+      return;
+    }
     if (!pending) return;
     if (e.key === 'Escape') { e.preventDefault(); closeConfirm(); }
     if (e.key === 'Tab') { e.preventDefault(); (doc.activeElement === cancel ? accept : cancel).focus(); }
