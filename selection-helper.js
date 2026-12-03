@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.19 | by M61
+/* 选中文字助手 v1.1.20-dev.1 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.19', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.20-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -605,8 +605,7 @@
     try {
       deleteSlice(p.text, p.start, p.end);
       const next = p.text.slice(0, p.start) + value + p.text.slice(p.end);
-      restoreRaw(); clearSelection();
-      await setMessages([{ message_id: p.id, message: next }], { refresh: 'affected' });
+      await saveEditedMessage(p, next);
     } catch (e) { console.error('[Selection Helper]', e); notify('替换或保存失败，请核对消息后再试。'); }
     finally { busy = false; panel.querySelectorAll('button').forEach(button => { button.disabled = false; }); closePanel(); }
   }
@@ -852,6 +851,22 @@
     return { ...snap, start: located?.start ?? start, end: located?.end ?? end, mapped: !!located, area, selected: range.toString(), range: range.cloneRange() };
   }
   function clearSelection() { endpointMemory = null; host.getSelection()?.removeAllRanges(); picked = null; }
+  async function saveEditedMessage(p, next) {
+    const keepRaw = rawViews.get(p.id)?.preview === p.area;
+    const readingPosition = keepRaw ? captureReadingPosition() : null;
+    restoreRaw(p.id); clearSelection();
+    try {
+      await setMessages([{ message_id: p.id, message: next }], { refresh: 'affected' });
+    } finally {
+      const current = keepRaw ? snapshot(p.id) : null;
+      const area = doc.querySelector(`.mes[mesid="${p.id}"] .mes_text`);
+      if (current && area && (current.text === next || current.text === p.text) && sameSnapshot({ ...p, text: current.text }, current)) {
+        showRaw({ ...current, area });
+        preserveReadingPosition(readingPosition);
+      }
+      schedule();
+    }
+  }
   function restoreRaw(id, returnPosition = false) {
     const views = id === undefined ? [...rawViews.values()] : [rawViews.get(id)].filter(Boolean);
     if (!views.length) return;
@@ -1118,7 +1133,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.19] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.20-dev.1] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
@@ -1167,8 +1182,7 @@
     busy = true; accept.disabled = cancel.disabled = true;
     try {
       const next = deleteSlice(p.text, p.start, p.end);
-      restoreRaw(); clearSelection();
-      await setMessages([{ message_id: p.id, message: next }], { refresh: 'affected' });
+      await saveEditedMessage(p, next);
     } catch (e) { console.error('[Selection Delete]', e); notify('删除或保存失败，请核对消息并刷新后再试。'); }
     finally { busy = false; pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule(); }
   });
