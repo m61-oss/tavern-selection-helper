@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.18 | by M61
+/* 选中文字助手 v1.1.19 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.18', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.19', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -372,8 +372,11 @@
       backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
       box-shadow:0 8px 24px #0002,inset 0 1px 0 color-mix(in srgb,var(--tsd-text) 8%,transparent);
     }
-    #tsd-toolbar,#tsd-panel.tsd-picker #tsd-panel-dialog{
-      background:#252525e0;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .88);
+    #tsd-panel.tsd-picker #tsd-panel-dialog{
+      background:#252525d6;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .84);
+    }
+    #tsd-toolbar{
+      background:#25252566;background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#252525) 40%,transparent);
       backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
     }
     #tsd-toolbar button,#tsd-panel button,#tsd-actions button{transition:background-color .15s ease,color .15s ease,border-color .15s ease}
@@ -1115,7 +1118,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.18] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.19] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
