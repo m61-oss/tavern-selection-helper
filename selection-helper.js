@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.9 | by M61
+/* 选中文字助手 v1.1.10 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.9', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.10', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -295,7 +295,7 @@
   style.textContent = `
     #tsd-toolbar,#tsd-float,#tsd-confirm,#tsd-notice{box-sizing:border-box;letter-spacing:0;font-family:system-ui,sans-serif;color:var(--SmartThemeBodyColor,#eee)}
     #tsd-toolbar[hidden],#tsd-toolbar button[hidden],#tsd-float[hidden],#tsd-confirm[hidden],#tsd-notice[hidden],#tsd-panel[hidden],#tsd-panel [hidden]{display:none!important}
-    #tsd-toolbar,#tsd-float{position:fixed;z-index:2147483000;background:#25252566;background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#252525) 40%,transparent);border:1px solid var(--SmartThemeBorderColor,#777);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:none;user-select:none;-webkit-user-select:none}
+    #tsd-toolbar,#tsd-float{position:fixed;z-index:2147483000;background:#252525e0;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .88);border:1px solid var(--SmartThemeBorderColor,#777);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:none;user-select:none;-webkit-user-select:none}
     #tsd-toolbar{display:flex;border-radius:6px;padding:0;gap:4px}
     #tsd-toolbar button,#tsd-float{box-sizing:border-box;min-width:0;min-height:0;margin:0;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;color:inherit;font-size:15px;line-height:1;box-shadow:none;text-shadow:none}
     #tsd-toolbar button{border:0;border-radius:4px;background:transparent;touch-action:manipulation}
@@ -339,7 +339,7 @@
     .tsd-phrase-text{flex:1;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 0}
     #tsd-empty{padding:24px 0;text-align:center}
     #tsd-panel.tsd-picker{display:block;width:max-content;height:auto;background:transparent;padding:0;user-select:none;-webkit-user-select:none;font-size:14px}
-    #tsd-panel.tsd-picker #tsd-panel-dialog{width:304px;border-radius:6px;background:#25252566;background:color-mix(in srgb,var(--SmartThemeBlurTintColor,#252525) 40%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+    #tsd-panel.tsd-picker #tsd-panel-dialog{width:304px;border-radius:6px;background:#252525e0;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
     #tsd-panel.tsd-picker header{position:absolute;right:3px;top:3px;padding:0;border:0}
     #tsd-panel.tsd-picker h3{display:none}
     #tsd-panel.tsd-picker .tsd-icon{width:30px;height:30px;font-size:14px}
@@ -1028,7 +1028,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.9] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.10] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
