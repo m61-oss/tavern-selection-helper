@@ -12,11 +12,11 @@ by M61
 
 ## 安装
 
-下载仓库中的「选中文字助手-链接版.json」，在酒馆助手的全局脚本中导入并启用。以后刷新酒馆或重新启用脚本，会通过 jsDelivr 加载仓库发布的代码，无需反复导入。更新生效时间受 CDN 缓存影响。
+下载仓库中的「选中文字助手-链接版.json」，在酒馆助手的全局脚本中导入并启用。每次启动先向 GitHub 查询所选版本的最新提交，再通过 jsDelivr 按提交编号加载代码，避免分支地址缓存导致拿到旧代码。已安装旧版单行 import 的用户需重新导入一次新链接版。
 
-链接版需要能够访问 cdn.jsdelivr.net。无法加载时可以改用完整版本「选中文字助手.json」。两种版本选择一种安装，避免重复运行。
+链接版需要能够访问 api.github.com 和 cdn.jsdelivr.net。网络失败、GitHub 请求限流或版本不存在时会明确提示，不会退回可能过期的分支缓存。无法加载时可以改用完整版本「选中文字助手.json」。两种版本选择一种安装，避免重复运行。
 
-也可以在全局脚本内容中填写：
+旧的单行写法仍可使用，但受分支 CDN 缓存影响，无法保证首次导入即为最新代码：
 
 ```js
 import 'https://cdn.jsdelivr.net/gh/m61-oss/tavern-selection-helper@main/selection-helper.js';
@@ -24,7 +24,7 @@ import 'https://cdn.jsdelivr.net/gh/m61-oss/tavern-selection-helper@main/selecti
 
 ## 切换版本
 
-默认保留链接里的 `@main`，跟随最新更新。想固定到某个版本，在酒馆助手中点开脚本的小铅笔，只需把 `@main` 改成下表中的版本号，例如：
+新链接版在脚本开头使用 `const version = 'main';` 跟随正式版。改成 `'dev'` 跟随开发版，或改成已有标签，如 `const version = 'v1.1.20';` 固定版本。保存后重新启用脚本或刷新酒馆。以下为旧单行写法的固定版本示例：
 
 ```js
 import 'https://cdn.jsdelivr.net/gh/m61-oss/tavern-selection-helper@v1.1.1/selection-helper.js';
@@ -34,7 +34,7 @@ import 'https://cdn.jsdelivr.net/gh/m61-oss/tavern-selection-helper@v1.1.1/selec
 
 | 链接中的版本 | 内容 |
 | --- | --- |
-| `@main` | 跟随最新版，更新生效受 CDN 缓存影响 |
+| `@main` | 旧单行链接跟随正式版，受 CDN 缓存影响；新加载器使用 `version = 'main'` 查询最新提交 |
 | `@v1.1.20` | 原文模式下删除或快捷语替换后保持原文显示，方便连续修改 |
 | `@v1.1.19` | 选区工具栏恢复 40% 背景与 6px 模糊，撤回对快捷替换栏的额外调整 |
 | `@v1.1.18` | 恢复选区与快捷替换悬浮栏原来的背景透明度和模糊效果 |
@@ -79,8 +79,8 @@ import 'https://cdn.jsdelivr.net/gh/m61-oss/tavern-selection-helper@v1.1.1/selec
 
 当前主体版本：v1.1.20。
 
-更新仓库根目录的 `selection-helper.js` 即可发布代码更新。保持文件名和路径不变，链接版始终通过 CDN 从 main 分支加载这个文件。CDN 缓存更新后，用户刷新酒馆或重新启用脚本即可获取新版，不会在操作中途替换代码。
+更新仓库根目录的 `selection-helper.js` 即可发布代码更新。保持文件名和路径不变，新链接版查询 main 最新提交后按提交编号加载文件，用户刷新酒馆或重新启用脚本即可获取新版，不会在操作中途替换代码。
 
-每次发布同时为对应代码提交创建固定版本标签，并更新上方版本列表。已发布标签不移动、不覆盖；修复使用新的版本号。链接版安装包始终默认使用 `@main`。
+每次发布同时为对应代码提交创建固定版本标签，并更新上方版本列表。已发布标签不移动、不覆盖；修复使用新的版本号。正式链接版安装包默认 `version = 'main'`，开发链接版默认 `version = 'dev'`。
 
 文件名保持固定：完整安装包为 `选中文字助手.json`，链接版为 `选中文字助手-链接版.json`，远程主体为 `selection-helper.js`。以后更新直接覆盖同名文件，旧版可从 GitHub 提交历史中获取。
