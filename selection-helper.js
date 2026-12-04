@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.20 | by M61
+/* 选中文字助手 v1.1.21-dev.1 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.20', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.21-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -211,6 +211,7 @@
   }
   let raw = null, picked = null, pending = null, busy = false, generating = false, frame = 0, disposed = false;
   const rawViews = new Map();
+  let inlineEdit = null;
   let floatPosition = null, drag = null, suppressClick = false;
   let endpointMemory = null;
   let hiddenReason = '等待选区', lastGenerationEvent = '无', updateError = null;
@@ -242,7 +243,7 @@
   function protectEndpoints() {
     const s = host.getSelection();
     if (!s || s.isCollapsed || s.rangeCount !== 1) { endpointMemory = null; return; }
-    if (pending || busy || panelMode || !host.navigator.maxTouchPoints) return;
+    if (inlineEdit || pending || busy || panelMode || !host.navigator.maxTouchPoints) return;
     let r = s.getRangeAt(0);
     const previous = endpointMemory;
     const area = areaOf(r.startContainer);
@@ -420,6 +421,12 @@
     #tsd-panel.tsd-picker .tsd-phrase-use{border-color:var(--tsd-border);background:var(--tsd-veil);border-radius:99px}
     #tsd-panel.tsd-picker .tsd-phrase-use:hover{background:var(--tsd-hover);border-color:color-mix(in srgb,var(--tsd-text) 22%,transparent)}
     #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
+    .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:anywhere;outline:1px solid currentColor;outline-offset:2px;border-radius:2px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
+    #tsd-inline-actions{position:fixed;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
+    #tsd-inline-actions[hidden]{display:none!important}
+    #tsd-inline-actions button{display:grid;place-items:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;color:inherit;font-size:15px;cursor:pointer}
+    #tsd-inline-actions button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+    #tsd-inline-actions button:focus-visible{outline:2px solid currentColor}
     @media(prefers-reduced-motion:reduce){#tsd-toolbar button,#tsd-panel button,#tsd-actions button{transition:none}}
     @media(hover:hover){#tsd-float:hover{background:transparent}}
   `;
@@ -433,6 +440,10 @@
   const eye = iconButton('tsd-eye', '查看原文', 'fa-eye', toolbar);
   const trash = iconButton('tsd-delete', '删除选中文字', 'fa-trash-can', toolbar);
   const replace = iconButton('tsd-replace', '替换选中文字', 'fa-right-left', toolbar);
+  const pencil = iconButton('tsd-inline-edit', '编辑选中文字', 'fa-pen', toolbar);
+  const inlineActions = make('div', 'tsd-inline-actions'); inlineActions.hidden = true;
+  const inlineSave = iconButton('tsd-inline-save', '保存修改', 'fa-check', inlineActions);
+  const inlineCancel = iconButton('tsd-inline-cancel', '取消修改', 'fa-xmark', inlineActions);
   const floating = iconButton('tsd-float', '当前为原文，恢复正常显示（可拖动）', 'fa-eye-slash', null); floating.hidden = true;
   floating.classList.add('tsd-floating-ball');
   function floatingManagedExternally() { return floating.isConnected && floating.parentNode !== doc.body; }
@@ -618,6 +629,11 @@
   function position(el, point) { el.style.left = `${point.x}px`; el.style.top = `${point.y}px`; }
   function layoutOverlays() {
     const v = viewport();
+    if (inlineEdit) {
+      const rect = inlineEdit.input.getBoundingClientRect();
+      const bounds = inlineActions.getBoundingClientRect();
+      position(inlineActions, clampPoint(rect.right, rect.bottom + 8, bounds.width, bounds.height, v));
+    }
     // Fixed elements otherwise use the layout viewport, which can extend offscreen
     // when a mobile browser zooms, pans or changes its visible height.
     position(overlay, { x: v.left, y: v.top });
@@ -988,7 +1004,7 @@
     if (busy) return;
     pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule();
   }
-  function reset() { restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
+  function reset() { cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
   let avoidanceTimer = 0;
   function placeToolbar(preferred, v, element = toolbar, selectedRects = []) {
     const bounds = element.getBoundingClientRect(), width = bounds.width, height = bounds.height;
@@ -1057,15 +1073,15 @@
         floating.style.removeProperty('--tsd-captured-size');
         floating.style.removeProperty('margin-inline'); floating.style.removeProperty('margin-block');
       }
-      if (pending || !panel.hidden || !notice.hidden) layoutOverlays();
-      if (generating || busy || pending || !panel.hidden) {
+      if (inlineEdit || pending || !panel.hidden || !notice.hidden) layoutOverlays();
+      if (inlineEdit || generating || busy || pending || !panel.hidden) {
         hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true;
         if (panelMode === 'replace' && !busy) avoidanceTimer = host.setTimeout(schedule, 350);
         return;
       }
       picked = readSelection();
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
-      toolbar.hidden = !picked || (eye.hidden && trash.hidden && replace.hidden);
+      toolbar.hidden = !picked;
       const s = host.getSelection();
       const hasSelection = s && !s.isCollapsed && s.rangeCount > 0;
       const target = config.persistentEye ? visibleFloor() : null;
@@ -1101,6 +1117,66 @@
   // Prevent toolbar pointer focus from collapsing the native text selection.
   listen(toolbar, 'pointerdown', e => e.preventDefault());
   listen(toolbar, 'mousedown', e => e.preventDefault());
+  function cancelInlineEdit() {
+    const edit = inlineEdit;
+    if (!edit) return;
+    inlineEdit = null;
+    edit.container.replaceChildren(...edit.original);
+    inlineActions.hidden = true;
+    clearSelection(); schedule();
+  }
+  listen(pencil, 'click', () => {
+    const p = captureSelection();
+    if (!p || blocked() || !sameSnapshot(p, snapshot(p.id))) return;
+    if (!p.mapped) { notify('无法准确定位原文，请点眼睛查看原文后重新选择。'); return; }
+    const range = p.range.cloneRange();
+    const container = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+    const pathTo = node => {
+      const path = [];
+      while (node !== container) { path.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes, node)); node = node.parentNode; }
+      return path;
+    };
+    const startPath = pathTo(range.startContainer), endPath = pathTo(range.endContainer);
+    const startOffset = range.startOffset, endOffset = range.endOffset;
+    const original = [...container.childNodes];
+    container.replaceChildren(...original.map(node => node.cloneNode(true)));
+    const atPath = path => path.reduce((node, index) => node.childNodes[index], container);
+    range.setStart(atPath(startPath), startOffset); range.setEnd(atPath(endPath), endOffset);
+    range.deleteContents();
+    const input = doc.createElement('span');
+    input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
+    input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
+    input.textContent = p.selected;
+    range.insertNode(input);
+    inlineEdit = { p, container, original, input };
+    inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
+    input.focus({ preventScroll: true });
+    const selection = host.getSelection(), caret = doc.createRange();
+    caret.selectNodeContents(input); caret.collapse(false); selection.removeAllRanges(); selection.addRange(caret);
+    layoutOverlays(); schedule();
+  });
+  listen(inlineActions, 'pointerdown', e => e.preventDefault());
+  listen(inlineCancel, 'click', cancelInlineEdit);
+  listen(doc, 'input', e => { if (inlineEdit?.input === e.target) schedule(); });
+  listen(doc, 'keydown', e => {
+    if (inlineEdit && e.key === 'Escape' && !busy) { e.preventDefault(); cancelInlineEdit(); }
+  });
+  listen(inlineSave, 'click', async () => {
+    const edit = inlineEdit;
+    if (!edit || blocked()) return;
+    const value = edit.input.innerText.replace(/\r\n?/g, '\n');
+    const p = edit.p;
+    if (!sameSnapshot(p, snapshot(p.id))) {
+      cancelInlineEdit(); notify('消息或聊天已变化，已取消编辑，请重新选择。'); return;
+    }
+    cancelInlineEdit();
+    if (value === p.selected) return;
+    busy = true;
+    try {
+      await saveEditedMessage(p, p.text.slice(0, p.start) + value + p.text.slice(p.end));
+    } catch (error) { console.error('[Selection Helper]', error); notify('编辑或保存失败，请核对消息后再试。'); }
+    finally { busy = false; schedule(); }
+  });
   listen(eye, 'click', () => {
     const p = captureSelection();
     if (!p || blocked() || !sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return; }
@@ -1133,7 +1209,7 @@
     const located = locateSource(p.area, p.range, p.text);
     if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.20] Direct deletion refused:', reason);
+      console.info('[Selection Helper 1.1.21-dev.1] Direct deletion refused:', reason);
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
@@ -1237,6 +1313,7 @@
   for (const name of ['CHAT_CHANGED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_EDITED', 'MESSAGE_UPDATED']) onEvent(name, reset);
   function cleanup() {
     if (disposed) return;
+    cancelInlineEdit();
     disposed = true; restoreRaw(); off.forEach(fn => { try { fn(); } catch {} }); nodes.forEach(el => el.remove());
     host.cancelAnimationFrame(frame); host.clearTimeout(noticeTimer); host.clearTimeout(avoidanceTimer);
   }
