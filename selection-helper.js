@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.21-dev.1 | by M61
+/* 选中文字助手 v1.1.21-dev.2 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.21-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.21-dev.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -421,7 +421,7 @@
     #tsd-panel.tsd-picker .tsd-phrase-use{border-color:var(--tsd-border);background:var(--tsd-veil);border-radius:99px}
     #tsd-panel.tsd-picker .tsd-phrase-use:hover{background:var(--tsd-hover);border-color:color-mix(in srgb,var(--tsd-text) 22%,transparent)}
     #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
-    .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:anywhere;outline:1px solid currentColor;outline-offset:2px;border-radius:2px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
+    .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:anywhere;outline:2px solid #38bdf8!important;outline-offset:1px!important;box-shadow:0 0 0 4px #14212b!important;border-radius:2px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
     #tsd-inline-actions{position:fixed;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
     #tsd-inline-actions[hidden]{display:none!important}
     #tsd-inline-actions button{display:grid;place-items:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;color:inherit;font-size:15px;cursor:pointer}
@@ -867,6 +867,18 @@
     return { ...snap, start: located?.start ?? start, end: located?.end ?? end, mapped: !!located, area, selected: range.toString(), range: range.cloneRange() };
   }
   function clearSelection() { endpointMemory = null; host.getSelection()?.removeAllRanges(); picked = null; }
+  function captureEditableSelection() {
+    const p = captureSelection();
+    if (!p || blocked()) return null;
+    if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return null; }
+    const located = locateSource(p.area, p.range, p.text);
+    if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
+      const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
+      notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return null;
+    }
+    try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return null; }
+    return p;
+  }
   async function saveEditedMessage(p, next) {
     const keepRaw = rawViews.get(p.id)?.preview === p.area;
     const readingPosition = keepRaw ? captureReadingPosition() : null;
@@ -1126,9 +1138,8 @@
     clearSelection(); schedule();
   }
   listen(pencil, 'click', () => {
-    const p = captureSelection();
-    if (!p || blocked() || !sameSnapshot(p, snapshot(p.id))) return;
-    if (!p.mapped) { notify('无法准确定位原文，请点眼睛查看原文后重新选择。'); return; }
+    const p = captureEditableSelection();
+    if (!p) return;
     const range = p.range.cloneRange();
     const container = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
     const pathTo = node => {
@@ -1203,16 +1214,8 @@
   });
   listen(trash, 'click', () => {
     if (!config.deleteEnabled) return;
-    const p = captureSelection();
-    if (!p || blocked()) return;
-    if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return; }
-    const located = locateSource(p.area, p.range, p.text);
-    if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
-      const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      console.info('[Selection Helper 1.1.21-dev.1] Direct deletion refused:', reason);
-      notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return;
-    }
-    try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return; }
+    const p = captureEditableSelection();
+    if (!p) return;
     pending = p; preview.textContent = p.text.slice(p.start, p.end);
     overlay.hidden = false; toolbar.hidden = floating.hidden = true;
     layoutOverlays();
@@ -1221,13 +1224,8 @@
   });
   listen(replace, 'click', () => {
     if (!config.replaceEnabled) return;
-    const p = captureSelection();
-    if (!p || blocked()) return;
-    if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); return; }
-    const located = locateSource(p.area, p.range, p.text);
-    if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
-      notify('无法准确定位原文，请点眼睛查看原文后重新选择。'); return;
-    }
+    const p = captureEditableSelection();
+    if (!p) return;
     pending = p; openPanel('replace');
   });
   listen(cancel, 'click', closeConfirm);
