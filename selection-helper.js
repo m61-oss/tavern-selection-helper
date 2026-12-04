@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.21-dev.3 | by M61
+/* 选中文字助手 v1.1.21-dev.4 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.21-dev.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.21-dev.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -630,16 +630,28 @@
     return { left: v?.offsetLeft || 0, top: v?.offsetTop || 0, width: v?.width || host.innerWidth, height: v?.height || host.innerHeight };
   }
   function position(el, point) { el.style.left = `${point.x}px`; el.style.top = `${point.y}px`; }
+  let inlineVisibilityTimer = 0, inlineSettleUntil = 0;
+  function settleInlineViewport() {
+    if (!inlineEdit) return;
+    inlineSettleUntil = Date.now() + 1600;
+    if (!inlineVisibilityTimer) checkInlineViewport();
+  }
+  function checkInlineViewport() {
+    inlineVisibilityTimer = 0;
+    if (!inlineEdit) return;
+    revealInlineCaret(); schedule();
+    if (Date.now() < inlineSettleUntil) inlineVisibilityTimer = host.setTimeout(checkInlineViewport, 60);
+  }
   function revealInlineCaret() {
     const edit = inlineEdit;
     if (!edit || doc.activeElement !== edit.input) return;
     const selection = host.getSelection();
     const range = selection?.rangeCount && selection.getRangeAt(0).cloneRange();
-    if (!range || !edit.input.contains(range.endContainer)) return;
-    range.collapse(false);
+    const hasCaret = range && edit.input.contains(range.endContainer);
+    if (hasCaret) range.collapse(false);
     const caretRect = () => {
-      const rect = range.getBoundingClientRect();
-      return rect.height ? rect : edit.input.getClientRects()[0];
+      const rect = hasCaret && range.getBoundingClientRect();
+      return rect?.height ? rect : edit.input.getClientRects()[0];
     };
     const v = viewport();
     for (let parent = edit.input.parentElement; parent; parent = parent.parentElement) {
@@ -1158,6 +1170,7 @@
     const edit = inlineEdit;
     if (!edit) return;
     inlineEdit = null;
+    host.clearTimeout(inlineVisibilityTimer); inlineVisibilityTimer = 0; inlineSettleUntil = 0;
     edit.container.replaceChildren(...edit.original);
     inlineActions.hidden = true;
     clearSelection(); schedule();
@@ -1190,7 +1203,7 @@
     input.focus({ preventScroll: true });
     const selection = host.getSelection(), caret = doc.createRange();
     caret.selectNodeContents(input); caret.collapse(false); selection.removeAllRanges(); selection.addRange(caret);
-    revealInlineCaret(); layoutOverlays(); schedule();
+    settleInlineViewport(); layoutOverlays(); schedule();
   });
   listen(inlineActions, 'pointerdown', e => e.preventDefault());
   listen(inlineCancel, 'click', cancelInlineEdit);
@@ -1319,10 +1332,17 @@
   });
   listen(doc, 'selectionchange', () => { protectEndpoints(); schedule(); });
   listen(doc, 'scroll', schedule, { capture: true, passive: true });
-  listen(host, 'resize', schedule);
+  listen(doc, 'scroll', () => {
+    if (inlineEdit && Date.now() < inlineSettleUntil && !inlineVisibilityTimer) checkInlineViewport();
+  }, { capture: true, passive: true });
+  listen(host, 'resize', () => { settleInlineViewport(); schedule(); });
   if (host.visualViewport) {
-    const viewportChanged = () => { revealInlineCaret(); schedule(); };
-    listen(host.visualViewport, 'resize', viewportChanged); listen(host.visualViewport, 'scroll', viewportChanged);
+    const viewportChanged = () => { settleInlineViewport(); schedule(); };
+    listen(host.visualViewport, 'resize', viewportChanged);
+    listen(host.visualViewport, 'scroll', () => {
+      if (Date.now() < inlineSettleUntil) revealInlineCaret();
+      schedule();
+    });
   }
   const c = context();
   function onEvent(name, fn) {
