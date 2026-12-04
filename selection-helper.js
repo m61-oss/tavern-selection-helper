@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.21-dev.2 | by M61
+/* 选中文字助手 v1.1.21-dev.3 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.21-dev.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.21-dev.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -223,7 +223,7 @@
     config = readVariables && writeVariables ? readVariables({ type: 'script' })[settingsKey] : JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null');
   } catch (e) { console.warn('[Selection Helper] Settings read failed', e); }
   config = config && typeof config === 'object' ? config : {};
-  config = { deleteEnabled: config.deleteEnabled !== false, replaceEnabled: config.replaceEnabled !== false, persistentEye: config.persistentEye === true,
+  config = { deleteEnabled: config.deleteEnabled !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
     groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
       id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
     })) : [] };
@@ -475,6 +475,7 @@
   }
   const deleteToggle = featureToggle('tsd-enable-delete', '删除', config.deleteEnabled, 'fa-trash-can');
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
+  const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
   make('h4', 'tsd-phrases-heading', panelScroll).textContent = '快捷语';
   const panelTools = make('div', 'tsd-panel-tools', panelScroll);
@@ -529,6 +530,7 @@
     empty.hidden = !!editorState || !!group?.phrases.length;
     empty.textContent = !config.groups.length ? '暂无分组' : '暂无快捷语';
     deleteToggle.checked = config.deleteEnabled; replaceToggle.checked = config.replaceEnabled;
+    inlineEditToggle.checked = config.editEnabled;
     persistentEyeToggle.checked = config.persistentEye;
     layoutOverlays();
   }
@@ -555,6 +557,7 @@
   }
   listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
   listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
+  listen(inlineEditToggle, 'change', () => { config.editEnabled = inlineEditToggle.checked; saveConfig(); schedule(); });
   listen(persistentEyeToggle, 'change', () => {
     config.persistentEye = persistentEyeToggle.checked;
     if (!config.persistentEye) restoreRaw(undefined, true);
@@ -627,6 +630,28 @@
     return { left: v?.offsetLeft || 0, top: v?.offsetTop || 0, width: v?.width || host.innerWidth, height: v?.height || host.innerHeight };
   }
   function position(el, point) { el.style.left = `${point.x}px`; el.style.top = `${point.y}px`; }
+  function revealInlineCaret() {
+    const edit = inlineEdit;
+    if (!edit || doc.activeElement !== edit.input) return;
+    const selection = host.getSelection();
+    const range = selection?.rangeCount && selection.getRangeAt(0).cloneRange();
+    if (!range || !edit.input.contains(range.endContainer)) return;
+    range.collapse(false);
+    const caretRect = () => {
+      const rect = range.getBoundingClientRect();
+      return rect.height ? rect : edit.input.getClientRects()[0];
+    };
+    const v = viewport();
+    for (let parent = edit.input.parentElement; parent; parent = parent.parentElement) {
+      if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
+      const rect = caretRect(); if (!rect) return;
+      const bounds = parent === doc.scrollingElement ? { top: v.top, bottom: v.top + v.height } : parent.getBoundingClientRect();
+      const top = Math.max(bounds.top, v.top) + 16, bottom = Math.min(bounds.bottom, v.top + v.height) - 52;
+      if (bottom <= top) continue;
+      const delta = rect.top < top ? rect.top - top : rect.bottom > bottom ? rect.bottom - bottom : 0;
+      if (delta) parent.scrollTop += delta;
+    }
+  }
   function layoutOverlays() {
     const v = viewport();
     if (inlineEdit) {
@@ -1066,7 +1091,7 @@
   function update() {
     frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; if (disposed) return;
     try {
-      trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled;
+      trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled; pencil.hidden = !config.editEnabled;
       eye.hidden = config.persistentEye;
       if (floating.parentElement?.classList.contains('captured-balls-container')) {
         // Restore can measure a hidden eye as 50px; match the collector's scale.
@@ -1093,7 +1118,7 @@
       }
       picked = readSelection();
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
-      toolbar.hidden = !picked;
+      toolbar.hidden = !picked || (eye.hidden && trash.hidden && replace.hidden && pencil.hidden);
       const s = host.getSelection();
       const hasSelection = s && !s.isCollapsed && s.rangeCount > 0;
       const target = config.persistentEye ? visibleFloor() : null;
@@ -1138,6 +1163,7 @@
     clearSelection(); schedule();
   }
   listen(pencil, 'click', () => {
+    if (!config.editEnabled) return;
     const p = captureEditableSelection();
     if (!p) return;
     const range = p.range.cloneRange();
@@ -1164,11 +1190,11 @@
     input.focus({ preventScroll: true });
     const selection = host.getSelection(), caret = doc.createRange();
     caret.selectNodeContents(input); caret.collapse(false); selection.removeAllRanges(); selection.addRange(caret);
-    layoutOverlays(); schedule();
+    revealInlineCaret(); layoutOverlays(); schedule();
   });
   listen(inlineActions, 'pointerdown', e => e.preventDefault());
   listen(inlineCancel, 'click', cancelInlineEdit);
-  listen(doc, 'input', e => { if (inlineEdit?.input === e.target) schedule(); });
+  listen(doc, 'input', e => { if (inlineEdit?.input === e.target) { revealInlineCaret(); schedule(); } });
   listen(doc, 'keydown', e => {
     if (inlineEdit && e.key === 'Escape' && !busy) { e.preventDefault(); cancelInlineEdit(); }
   });
@@ -1294,7 +1320,10 @@
   listen(doc, 'selectionchange', () => { protectEndpoints(); schedule(); });
   listen(doc, 'scroll', schedule, { capture: true, passive: true });
   listen(host, 'resize', schedule);
-  if (host.visualViewport) { listen(host.visualViewport, 'resize', schedule); listen(host.visualViewport, 'scroll', schedule); }
+  if (host.visualViewport) {
+    const viewportChanged = () => { revealInlineCaret(); schedule(); };
+    listen(host.visualViewport, 'resize', viewportChanged); listen(host.visualViewport, 'scroll', viewportChanged);
+  }
   const c = context();
   function onEvent(name, fn) {
     const event = c.eventTypes?.[name]; if (!event || !c.eventSource?.on) return;
