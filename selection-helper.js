@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.22-dev.8 | by M61
+/* 选中文字助手 v1.1.22-dev.9 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.22-dev.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.22-dev.9', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -742,7 +742,7 @@
         inlineFrame.replaceChildren(svg);
       }
       const bounds = inlineActions.getBoundingClientRect();
-      position(inlineActions, clampPoint(rect.right, rect.bottom + 8, bounds.width, bounds.height, v));
+      position(inlineActions, clampPoint(rect.right - bounds.width, rect.bottom + 8, bounds.width, bounds.height, v));
     }
     // Fixed elements otherwise use the layout viewport, which can extend offscreen
     // when a mobile browser zooms, pans or changes its visible height.
