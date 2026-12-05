@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.1 | by M61
+/* 选中文字助手 v1.1.24-dev.2 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1148,6 +1148,10 @@
       const text = a ? node.splitText(a) : node;
       const span = owner.createElement('span'); span.className = 'tsd-mask'; span.title = '点击解除这组打码';
       span.style.setProperty('--tsd-mask-ink', color);
+      // Theme rules can disable all text shadows; retain the mask's visible ink.
+      span.style.setProperty('color', 'transparent', 'important');
+      span.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+      span.style.setProperty('text-shadow', `0 0 .22em ${color}, 0 0 .32em ${color}`, 'important');
       text.replaceWith(span); span.append(text); masks.set(span, group);
     }
     owner.getSelection()?.removeAllRanges(); clearSelection(); schedule();
