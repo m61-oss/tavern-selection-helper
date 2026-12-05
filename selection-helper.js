@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.7 | by M61
+/* 选中文字助手 v1.1.24-dev.8 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -504,10 +504,11 @@
     #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
     .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:normal!important;word-break:normal!important;outline:1.25px dashed color-mix(in srgb,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#80bfa5)) 70%,transparent)!important;outline-offset:2px!important;background:color-mix(in srgb,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#80bfa5)) 8%,transparent)!important;box-shadow:none!important;border-radius:5px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
     .tsd-inline-input.tsd-inline-multiline{outline:none!important;background:transparent!important;box-shadow:none!important}
-    #tsd-inline-frame{position:fixed;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible}
+    #tsd-edit-origin{position:absolute;top:0;left:0;width:0;height:0;overflow:visible;pointer-events:none}
+    #tsd-inline-frame{position:absolute;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible}
     #tsd-inline-frame svg{display:block;overflow:visible;pointer-events:none!important}
     #tsd-inline-frame[hidden]{display:none!important}
-    #tsd-inline-actions{position:fixed;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
+    #tsd-inline-actions{position:absolute;white-space:nowrap;width:max-content;pointer-events:auto;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
     #tsd-inline-actions[hidden]{display:none!important}
     #tsd-inline-actions button{display:grid;place-items:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;color:inherit;font-size:15px;cursor:pointer}
     #tsd-inline-actions button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
@@ -528,8 +529,9 @@
   const pencil = iconButton('tsd-inline-edit', '编辑选中文字', 'fa-pen', toolbar);
   const maskButton = iconButton('tsd-mask', '模糊打码', 'fa-smog', toolbar);
   const clearMasksButton = iconButton('tsd-clear-masks', '清除全部打码', 'fa-broom', toolbar);
-  const inlineFrame = make('div', 'tsd-inline-frame'); inlineFrame.hidden = true; inlineFrame.setAttribute('aria-hidden', 'true');
-  const inlineActions = make('div', 'tsd-inline-actions'); inlineActions.hidden = true;
+  const editOrigin = doc.createElement('span'); editOrigin.id = 'tsd-edit-origin';
+  const inlineFrame = make('span', 'tsd-inline-frame', editOrigin); inlineFrame.hidden = true; inlineFrame.setAttribute('aria-hidden', 'true');
+  const inlineActions = make('span', 'tsd-inline-actions', editOrigin); inlineActions.hidden = true;
   const inlineSave = iconButton('tsd-inline-save', '保存修改', 'fa-check', inlineActions);
   const inlineCancel = iconButton('tsd-inline-cancel', '取消修改', 'fa-xmark', inlineActions);
   const floating = iconButton('tsd-float', '当前为原文，恢复正常显示（可拖动）', 'fa-eye-slash', null); floating.hidden = true;
@@ -800,74 +802,122 @@
     }
     return d + ' Z';
   }
-  let inlineVisibilityTimer = 0, inlineSettleUntil = 0;
-  function beginInlinePosition(input) {
+  let editPosition = null;
+  function releaseEditPosition() {
+    const pos = editPosition;
+    if (!pos) return;
+    editPosition = null;
+    pos.events.abort(); host.clearTimeout(pos.timer);
+    for (const { parent, property, value, priority } of pos.styles) {
+      if (value) parent.style.setProperty(property, value, priority); else parent.style.removeProperty(property);
+    }
+    if (pos.keyboardChanged) {
+      try { pos.keyboard.overlaysContent = pos.keyboardOriginal; } catch (error) { console.warn('[Selection Helper] Keyboard restore failed', error); }
+    }
+  }
+  function beginEditPosition(p) {
+    releaseEditPosition();
+    const rects = p.range.getClientRects(), line = rects[rects.length - 1];
+    const row = p.area.closest('.mes');
+    if (!line || !row) return;
+    const chat = p.area.closest('#chat') || doc.scrollingElement;
     const styles = [];
-    for (let parent = input.parentElement; parent; parent = parent.parentElement) {
+    const remember = (parent, property) => styles.push({ parent, property, value: parent.style.getPropertyValue(property), priority: parent.style.getPropertyPriority(property) });
+    for (let parent = p.area; parent; parent = parent.parentElement) {
       if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
       for (const property of ['overflow-anchor', 'scroll-behavior']) {
-        styles.push({ parent, property, value: parent.style.getPropertyValue(property), priority: parent.style.getPropertyPriority(property) });
+        remember(parent, property);
         parent.style.setProperty(property, property === 'overflow-anchor' ? 'none' : 'auto', 'important');
       }
     }
-    return () => {
-      for (const { parent, property, value, priority } of styles) {
-        if (value) parent.style.setProperty(property, value, priority); else parent.style.removeProperty(property);
+    remember(chat, 'padding-bottom');
+    const pos = editPosition = {
+      chat, row, id: p.id, contextId: p.chat, styles, events: new host.AbortController(),
+      target: line.bottom - viewport().top, inRow: line.bottom - row.getBoundingClientRect().top,
+      basePadding: parseFloat(host.getComputedStyle(chat).paddingBottom) || 0,
+      keyboard: host.navigator.virtualKeyboard, aligning: false, closing: false, free: false
+    };
+    if (pos.keyboard && host === host.top) {
+      try {
+        pos.keyboardOriginal = pos.keyboard.overlaysContent;
+        if (!pos.keyboardOriginal) {
+          pos.keyboard.overlaysContent = true;
+          pos.keyboardChanged = pos.keyboard.overlaysContent === true;
+        }
+      } catch (error) { console.warn('[Selection Helper] Keyboard overlay unavailable', error); }
+    }
+    const opts = { passive: true, signal: pos.events.signal };
+    const free = () => { if (pos.closing) releaseEditPosition(); else pos.free = true; };
+    chat.addEventListener('touchmove', free, opts);
+    chat.addEventListener('wheel', free, opts);
+    chat.addEventListener('beforeinput', free, opts);
+    pos.align = () => {
+      if (editPosition !== pos || pos.aligning) return;
+      if ((context().getCurrentChatId?.() ?? context().chatId) !== pos.contextId) { releaseEditPosition(); return; }
+      pos.aligning = true;
+      try {
+        const v = viewport();
+        const chatBottom = chat === doc.scrollingElement ? host.innerHeight : chat.getBoundingClientRect().bottom;
+        const key = pos.keyboard?.boundingRect;
+        const edge = Math.min(v.top + v.height, chatBottom, key?.height ? key.top : Infinity);
+        const inset = Math.max(0, chatBottom - edge);
+        if (inset !== pos.inset) {
+          pos.inset = inset;
+          chat.style.setProperty('padding-bottom', `${pos.basePadding + inset}px`, 'important');
+        }
+        if (!pos.closing && pos.free) return;
+        let bottom;
+        if (pos.closing) {
+          if (!pos.row.isConnected) pos.row = chat.querySelector(`.mes[mesid="${pos.id}"]`) || pos.row;
+          if (!pos.row.isConnected) return;
+          bottom = pos.row.getBoundingClientRect().top + pos.inRow;
+        } else {
+          if (!inlineEdit) return;
+          const inputRect = inlineEdit.input.getBoundingClientRect();
+          bottom = inputRect.bottom;
+          const limit = Math.max(16, edge - v.top - inlineActions.getBoundingClientRect().height - 16);
+          const chatTop = chat === doc.scrollingElement ? v.top : chat.getBoundingClientRect().top;
+          const minimum = Math.max(0, chatTop - v.top) + inputRect.height + 16;
+          pos.target = Math.max(Math.min(minimum, limit), Math.min(pos.target, limit));
+        }
+        let delta = bottom - v.top - pos.target;
+        // Recompute the anchor after each nested scroll container moves.
+        for (let parent = pos.row.parentElement; parent; parent = parent.parentElement) {
+          if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
+          const old = parent.scrollTop;
+          parent.scrollTop += delta;
+          delta -= parent.scrollTop - old;
+          if (Math.abs(delta) < 1) break;
+        }
+      } finally { pos.aligning = false; }
+    };
+    pos.changed = () => {
+      pos.align(); schedule();
+      if (editPosition === pos && pos.closing && !pos.saving) {
+        host.clearTimeout(pos.timer);
+        pos.timer = host.setTimeout(releaseEditPosition, 500);
       }
     };
-  }
-  function yieldInlinePosition() {
-    if (!inlineEdit) return;
-    inlineEdit.manualScroll = true;
-    host.clearTimeout(inlineVisibilityTimer); inlineVisibilityTimer = 0; inlineSettleUntil = 0;
-  }
-  listen(doc, 'touchmove', yieldInlinePosition, { passive: true, capture: true });
-  listen(doc, 'wheel', yieldInlinePosition, { passive: true, capture: true });
-  function settleInlineViewport() {
-    if (!inlineEdit || inlineEdit.manualScroll) return;
-    inlineSettleUntil = Date.now() + 1600;
-    if (!inlineVisibilityTimer) checkInlineViewport();
-  }
-  function checkInlineViewport() {
-    inlineVisibilityTimer = 0;
-    if (!inlineEdit || inlineEdit.manualScroll) return;
-    revealInlineCaret(); schedule();
-    if (Date.now() < inlineSettleUntil) inlineVisibilityTimer = host.setTimeout(checkInlineViewport, 60);
-  }
-  function revealInlineCaret() {
-    const edit = inlineEdit;
-    if (!edit || doc.activeElement !== edit.input) return;
-    const selection = host.getSelection();
-    const range = selection?.rangeCount && selection.getRangeAt(0).cloneRange();
-    const hasCaret = range && edit.input.contains(range.endContainer);
-    if (hasCaret) range.collapse(false);
-    const caretRect = () => {
-      const rect = hasCaret && range.getBoundingClientRect();
-      return rect?.height ? rect : edit.input.getClientRects()[0];
-    };
-    const v = viewport();
-    for (let parent = edit.input.parentElement; parent; parent = parent.parentElement) {
-      if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
-      const rect = caretRect(); if (!rect) return;
-      const bounds = parent === doc.scrollingElement ? { top: v.top, bottom: v.top + v.height } : parent.getBoundingClientRect();
-      const top = Math.max(bounds.top, v.top) + 16, bottom = Math.min(bounds.bottom, v.top + v.height) - 52;
-      if (bottom <= top) continue;
-      const delta = rect.top < top ? rect.top - top : rect.bottom > bottom ? rect.bottom - bottom : 0;
-      if (delta) parent.scrollTop += delta;
-    }
+    doc.addEventListener('scroll', pos.changed, { ...opts, capture: true });
+    pos.keyboard?.addEventListener('geometrychange', pos.changed, opts);
   }
   function layoutOverlays() {
     const v = viewport();
     if (inlineEdit) {
       const rect = inlineEdit.input.getBoundingClientRect();
-      const rects = [...inlineEdit.input.getClientRects()].filter(r => r.height > 0 && r.width > 0);
-      const multiline = rects.length > 1 || inlineEdit.input.textContent.includes('\n');
+      const base = editOrigin.getBoundingClientRect();
+      const shapeKey = `${rect.width},${rect.height},${v.width}:${inlineEdit.input.textContent}`;
+      const redraw = inlineEdit.shapeKey !== shapeKey;
+      const rects = redraw ? [...inlineEdit.input.getClientRects()].filter(r => r.height > 0 && r.width > 0) : [];
+      const multiline = redraw ? rects.length > 1 || inlineEdit.input.textContent.includes('\n') : inlineEdit.multiline;
+      inlineEdit.shapeKey = shapeKey; inlineEdit.multiline = multiline;
       inlineEdit.input.classList.toggle('tsd-inline-multiline', multiline);
       inlineFrame.hidden = !multiline;
       if (multiline) {
-        position(inlineFrame, { x: rect.left - 3, y: rect.top - 3 });
+        position(inlineFrame, { x: rect.left - base.left - 3, y: rect.top - base.top - 3 });
         inlineFrame.style.width = `${Math.max(8, rect.width + 6)}px`;
         inlineFrame.style.height = `${Math.max(8, rect.height + 6)}px`;
+        if (redraw) {
         // Join adjacent line boxes at the line-gap midpoint, retaining short end lines.
         const lines = [];
         for (const r of rects.sort((a, b) => a.top - b.top || a.left - b.left)) {
@@ -906,9 +956,11 @@
         path.setAttribute('stroke-linejoin', 'round'); svg.append(path);
         inlineFrame.replaceChildren(svg);
         }
+        }
       }
       const bounds = inlineActions.getBoundingClientRect();
-      position(inlineActions, clampPoint(rect.right - bounds.width, rect.bottom + 8, bounds.width, bounds.height, v));
+      const x = Math.max(v.left + 8, Math.min(rect.right - bounds.width, v.left + v.width - bounds.width - 8));
+      position(inlineActions, { x: x - base.left, y: rect.bottom - base.top + 8 });
     }
     // Fixed elements otherwise use the layout viewport, which can extend offscreen
     // when a mobile browser zooms, pans or changes its visible height.
@@ -1434,7 +1486,7 @@
     if (busy) return;
     pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule();
   }
-  function reset() { cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
+  function reset() { if (editPosition && (context().getCurrentChatId?.() ?? context().chatId) !== editPosition.contextId) releaseEditPosition(); cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
   let avoidanceTimer = 0;
   function placeToolbar(preferred, v, element = toolbar, selectedRects = []) {
     const bounds = element.getBoundingClientRect(), width = bounds.width, height = bounds.height;
@@ -1560,12 +1612,18 @@
   function cancelInlineEdit() {
     const edit = inlineEdit;
     if (!edit) return;
+    if (editPosition) {
+      const rect = edit.input.getBoundingClientRect();
+      editPosition.target = rect.bottom - viewport().top;
+      editPosition.inRow = rect.bottom - editPosition.row.getBoundingClientRect().top;
+      editPosition.closing = true;
+    }
     inlineEdit = null;
-    edit.releasePosition();
-    host.clearTimeout(inlineVisibilityTimer); inlineVisibilityTimer = 0; inlineSettleUntil = 0;
+    editOrigin.remove();
     edit.container.replaceChildren(...edit.original);
     inlineActions.hidden = inlineFrame.hidden = true;
-    clearSelection(); schedule();
+    clearSelection();
+    if (editPosition) editPosition.changed(); else schedule();
   }
   listen(pencil, 'click', () => {
     if (!config.editEnabled) return;
@@ -1578,6 +1636,7 @@
       while (node !== container) { path.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes, node)); node = node.parentNode; }
       return path;
     };
+    beginEditPosition(p);
     const startPath = pathTo(range.startContainer), endPath = pathTo(range.endContainer);
     const startOffset = range.startOffset, endOffset = range.endOffset;
     const original = [...container.childNodes];
@@ -1589,17 +1648,19 @@
     input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
     input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
     input.textContent = p.selected;
-    range.insertNode(input);
-    inlineEdit = { p, container, original, input, manualScroll: false, releasePosition: beginInlinePosition(input) };
+    const wrap = doc.createElement('span'); wrap.style.position = 'relative';
+    wrap.append(input, editOrigin); range.insertNode(wrap);
+    inlineEdit = { p, container, original, input };
     inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
+    editPosition?.align();
     input.focus({ preventScroll: true });
     const selection = host.getSelection(), caret = doc.createRange();
     caret.selectNodeContents(input); caret.collapse(false); selection.removeAllRanges(); selection.addRange(caret);
-    settleInlineViewport(); layoutOverlays(); schedule();
+    editPosition?.align(); layoutOverlays(); schedule();
   });
   listen(inlineActions, 'pointerdown', e => e.preventDefault());
   listen(inlineCancel, 'click', cancelInlineEdit);
-  listen(doc, 'input', e => { if (inlineEdit?.input === e.target) { revealInlineCaret(); schedule(); } });
+  listen(doc, 'input', e => { if (inlineEdit?.input === e.target) schedule(); });
   listen(doc, 'keydown', e => {
     if (inlineEdit && e.key === 'Escape' && !busy) { e.preventDefault(); cancelInlineEdit(); }
   });
@@ -1611,13 +1672,15 @@
     if (!sameSnapshot(p, snapshot(p.id))) {
       cancelInlineEdit(); notify('消息或聊天已变化，已取消编辑，请重新选择。'); return;
     }
+    const position = editPosition;
+    if (position && value !== p.selected) position.saving = true;
     cancelInlineEdit();
     if (value === p.selected) return;
     busy = true;
     try {
       await saveEditedMessage(p, p.text.slice(0, p.start) + value + p.text.slice(p.end));
     } catch (error) { console.error('[Selection Helper]', error); notify('编辑或保存失败，请核对消息后再试。'); }
-    finally { busy = false; schedule(); }
+    finally { if (editPosition === position && position) { position.saving = false; position.changed(); } busy = false; schedule(); }
   });
   listen(eye, 'click', () => {
     removeMasks();
@@ -1726,19 +1789,13 @@
     preserveReadingPosition(readingPosition);
     schedule();
   });
-  listen(doc, 'selectionchange', () => { selectionDocument = doc; protectEndpoints(); schedule(); });
-  listen(doc, 'scroll', () => { endpointScrollAt = Date.now(); schedule(); }, { capture: true, passive: true });
-  listen(doc, 'scroll', () => {
-    if (inlineEdit && Date.now() < inlineSettleUntil && !inlineVisibilityTimer) checkInlineViewport();
-  }, { capture: true, passive: true });
-  listen(host, 'resize', () => { settleInlineViewport(); schedule(); });
+  listen(doc, 'selectionchange', () => { if (!inlineEdit) { selectionDocument = doc; protectEndpoints(); schedule(); } });
+  listen(doc, 'scroll', () => { if (!inlineEdit) { endpointScrollAt = Date.now(); schedule(); } }, { capture: true, passive: true });
+  const editViewportChanged = () => { if (editPosition) editPosition.changed(); else schedule(); };
+  listen(host, 'resize', editViewportChanged);
   if (host.visualViewport) {
-    const viewportChanged = () => { settleInlineViewport(); schedule(); };
-    listen(host.visualViewport, 'resize', viewportChanged);
-    listen(host.visualViewport, 'scroll', () => {
-      if (Date.now() < inlineSettleUntil) revealInlineCaret();
-      schedule();
-    });
+    listen(host.visualViewport, 'resize', editViewportChanged);
+    listen(host.visualViewport, 'scroll', editViewportChanged);
   }
   const c = context();
   function onEvent(name, fn) {
@@ -1758,7 +1815,7 @@
     if (disposed) return;
     removeMasks(); host.clearInterval(frameScanTimer);
     for (const release of frameDocuments.values()) release(); frameDocuments.clear();
-    cancelInlineEdit();
+    releaseEditPosition(); cancelInlineEdit(); editOrigin.remove();
     disposed = true; restoreRaw(); off.forEach(fn => { try { fn(); } catch {} }); nodes.forEach(el => el.remove());
     host.cancelAnimationFrame(frame); host.clearTimeout(noticeTimer); host.clearTimeout(avoidanceTimer);
   }
