@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.10 | by M61
+/* 选中文字助手 v1.1.24-dev.11 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.11', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -259,20 +259,13 @@
   const settingsKey = 'selectionHelper';
   // Each style supplies the same properties to both chat masks and the preview.
   const maskStyles = [{
-    id: 'classic', name: '经典模糊',
+    id: 'classic', name: '经典散焦', control: '模糊程度',
     paint: (ink, strength) => ({
       background: `color-mix(in srgb, ${ink} ${16 * strength / 65}%, transparent)`,
       'text-shadow': `0 0 ${.55 * strength / 65}em color-mix(in srgb, ${ink} ${strength === 0 ? 100 : 40}%, transparent)`,
     }),
   }, {
-    id: 'smear', name: '柔边涂抹',
-    paint: (ink, strength) => ({
-      background: `linear-gradient(to bottom, transparent 9%, color-mix(in srgb, ${ink} ${45 + strength * .55}%, transparent) 24%, color-mix(in srgb, ${ink} ${45 + strength * .55}%, transparent) 76%, transparent 91%)`,
-      'border-radius': '.28em .36em .3em .24em',
-      filter: 'blur(.65px)',
-    }),
-  }, {
-    id: 'frost', name: '磨砂雾条',
+    id: 'frost', name: '磨砂雾条', control: '浓淡', overlay: true,
     paint: (ink, strength) => ({
       background: `linear-gradient(to bottom, transparent 5%, color-mix(in srgb, ${ink} ${30 + strength * .35}%, transparent) 22%, color-mix(in srgb, ${ink} ${40 + strength * .4}%, transparent) 50%, color-mix(in srgb, ${ink} ${30 + strength * .35}%, transparent) 78%, transparent 95%)`,
       'border-radius': '.24em',
@@ -280,13 +273,13 @@
       filter: 'blur(.4px)',
     }),
   }, {
-    id: 'cream', name: '奶油笔刷',
-    paint: (ink, strength) => ({
-      background: `linear-gradient(178deg, transparent 7%, color-mix(in srgb, ${ink} ${58 + strength * .42}%, transparent) 19%, color-mix(in srgb, ${ink} ${65 + strength * .35}%, transparent) 72%, transparent 93%)`,
-      'border-radius': '.55em .28em .48em .32em / .3em .48em .26em .42em',
-      'box-shadow': `inset 0 .12em .1em color-mix(in srgb, ${ink} 18%, transparent), inset 0 -.1em .08em color-mix(in srgb, ${ink} 10%, transparent)`,
-      filter: 'blur(.35px)',
-    }),
+    id: 'horizontal', name: '横向柔焦', control: '模糊程度', overlay: true,
+  }, {
+    id: 'blur', name: '高斯柔焦', control: '模糊程度', overlay: true,
+  }, {
+    id: 'faded-blur', name: '浅雾消隐', control: '雾化程度', overlay: true,
+  }, {
+    id: 'slim-dew', name: '液态细条', control: '雾化程度', overlay: true,
   }];
   let config;
   try {
@@ -639,10 +632,12 @@
   const currentGroup = () => config.groups.find(g => g.id === activeGroup);
   function renderMaskStyleControls() {
     const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
+    maskLabel.textContent = entry.control;
+    maskStrength.setAttribute('aria-valuetext', `${entry.control} ${config.maskStrength}%`);
     maskSummaryValue.textContent = `${entry.name} · ${config.maskStrength}%`;
     for (const button of maskStyleRow.children) button.setAttribute('aria-pressed', String(button.dataset.style === entry.id));
   }
-  listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); });
+  listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); renderMaskLayers(); });
   function renderPanel() {
     const managing = panelMode === 'settings';
     panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
@@ -653,7 +648,7 @@
     renderMaskPreview();
     maskToggle.checked = config.maskEnabled;
     maskStrength.value = String(config.maskStrength); maskStrengthValue.textContent = `${config.maskStrength}%`;
-    maskStrength.setAttribute('aria-valuetext', `${config.maskStrength}%`);
+    maskStrength.setAttribute('aria-valuetext', `${maskLabel.textContent} ${config.maskStrength}%`);
     panelTools.hidden = groupActions.hidden = phraseList.hidden = !!editorState;
     editor.hidden = !editorState;
     groupAdd.hidden = !managing;
@@ -720,7 +715,7 @@
   listen(maskStrength, 'input', () => {
     config.maskStrength = Number(maskStrength.value);
     maskStrengthValue.textContent = `${config.maskStrength}%`;
-    maskStrength.setAttribute('aria-valuetext', `${config.maskStrength}%`);
+    maskStrength.setAttribute('aria-valuetext', `${maskLabel.textContent} ${config.maskStrength}%`);
     renderMaskStyleControls();
     for (const span of masks.keys()) applyMaskStrength(span);
     renderMaskPreview();
@@ -1200,13 +1195,95 @@
     // Reset all style-owned properties so changing styles never leaves old effects behind.
     const defaults = { background: 'transparent', 'text-shadow': 'none', 'border-radius': '0', 'box-shadow': 'none', filter: 'none', 'mask-image': entry.id === 'classic' ? 'none' : 'linear-gradient(to right, transparent, black 3px, black calc(100% - 3px), transparent)' };
     for (const [property, value] of Object.entries(defaults)) span.style.setProperty(property, value, 'important');
-    for (const [property, value] of Object.entries(entry.paint(color, config.maskStrength))) span.style.setProperty(property, value, 'important');
+    if (!entry.overlay) for (const [property, value] of Object.entries(entry.paint?.(color, config.maskStrength) || {})) span.style.setProperty(property, value, 'important');
     span.style.setProperty('box-decoration-break', 'clone', 'important');
     span.style.setProperty('-webkit-box-decoration-break', 'clone', 'important');
   }
   function renderMaskPreview() {
     maskSampleText.style.setProperty('--tsd-mask-ink', host.getComputedStyle(maskSample).color);
     applyMaskStrength(maskSampleText);
+    renderMaskLayers();
+  }
+  // Keep original text in flow; draw the visual effect per line in a separate,
+  // non-interactive SVG so inline formatting cannot split a continuous strip.
+  const maskLayers = new Map();
+  function renderMaskLayers() {
+    const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
+    const groups = new Map();
+    for (const [span, key] of masks) if (span.isConnected) {
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(span);
+    }
+    if (!panel.hidden && maskAppearance.open) groups.set(maskSampleText, [maskSampleText]);
+    for (const [key, state] of maskLayers) if (!entry.overlay || !groups.has(key)) {
+      state.svg.remove(); maskLayers.delete(key);
+    }
+    if (!entry.overlay) return;
+    for (const [key, spans] of groups) {
+      const owner = spans[0].ownerDocument, view = owner.defaultView;
+      const glyphs = [], lines = [];
+      for (const span of spans) {
+        const css = view.getComputedStyle(span);
+        if (css.visibility !== 'visible' || !span.getClientRects().length) continue;
+        const walker = owner.createTreeWalker(span, 4);
+        for (let node; (node = walker.nextNode());) {
+          let offset = 0;
+          for (const char of node.data) {
+            const range = owner.createRange(); range.setStart(node, offset); offset += char.length; range.setEnd(node, offset);
+            const rect = range.getBoundingClientRect();
+            if (!rect.width || !rect.height || /[\r\n]/.test(char)) continue;
+            const glyph = { char, x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+              ink: span.style.getPropertyValue('--tsd-mask-ink'), font: css.font, size: parseFloat(css.fontSize) };
+            glyphs.push(glyph);
+            const center = rect.y + rect.height / 2;
+            let line = lines.find(l => Math.abs(l.center - center) < Math.min(l.height, rect.height) * .4);
+            if (!line) { line = { x: rect.x, right: rect.right, y: rect.y, height: rect.height, center, ink: glyph.ink }; lines.push(line); }
+            else { line.x = Math.min(line.x, rect.x); line.right = Math.max(line.right, rect.right); }
+          }
+        }
+      }
+      let state = maskLayers.get(key);
+      if (!state) {
+        const svg = owner.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.classList.add(key === maskSampleText ? 'tsd-mask-preview-layer' : 'tsd-mask-layer');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.style.cssText = `position:fixed!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important;overflow:hidden!important;z-index:${key === maskSampleText ? 2147483101 : 39}!important`;
+        owner.body.append(svg); state = { svg, signature: '' }; maskLayers.set(key, state);
+      }
+      const signature = JSON.stringify([entry.id, config.maskStrength, glyphs]);
+      if (state.signature === signature) continue;
+      state.signature = signature;
+      const svg = state.svg; svg.replaceChildren();
+      const create = (tag, attrs, parent = svg) => {
+        const el = owner.createElementNS(svg.namespaceURI, tag);
+        for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+        parent.append(el); return el;
+      };
+      const s = config.maskStrength / 100, id = `tsd-mask-${uid()}`;
+      const defs = create('defs', {});
+      const filter = create('filter', { id, x: '-50%', y: '-100%', width: '200%', height: '300%', 'color-interpolation-filters': 'sRGB' }, defs);
+      const horizontal = entry.id === 'horizontal';
+      const radius = entry.id === 'blur' ? .8 + s * 5.2 : entry.id === 'faded-blur' ? 1 + s * 5.5 : 2.5 + s * 6.5;
+      create('feGaussianBlur', { stdDeviation: horizontal ? `${1 + s * 7.5} ${.2 + s * .8}` : radius }, filter);
+      if (entry.id === 'faded-blur' || entry.id === 'slim-dew') create('feColorMatrix', { type: 'saturate', values: 1 - s * .9 }, filter);
+      const inkGroup = create('g', { filter: `url(#${id})`, opacity: entry.id === 'faded-blur' ? .85 - s * .52 : entry.id === 'slim-dew' ? Math.max(.06, (.62 - s * .45) * .65) : 1 });
+      if (entry.id !== 'frost') for (const glyph of glyphs) {
+        const text = create('text', { x: glyph.x, y: glyph.y + glyph.height / 2, 'dominant-baseline': 'central', fill: glyph.ink,
+          textLength: glyph.width, lengthAdjust: 'spacingAndGlyphs', 'xml:space': 'preserve' }, inkGroup);
+        text.style.font = glyph.font; text.style.letterSpacing = '0'; text.textContent = glyph.char;
+      }
+      for (const line of lines) {
+        if (entry.id !== 'slim-dew' && entry.id !== 'frost') continue;
+        const height = line.height * (entry.id === 'slim-dew' ? .58 : .7), y = line.center - height / 2;
+        const gradientId = `${id}-${lines.indexOf(line)}`;
+        const gradient = create('linearGradient', { id: gradientId, x1: '0', y1: '0', x2: '0', y2: '1' }, defs);
+        for (const [offset, opacity] of entry.id === 'slim-dew' ? [[0,.42],[.45,.02],[1,.09]] : [[0,0],[.22,.3+s*.35],[.5,.4+s*.4],[.78,.3+s*.35],[1,0]]) {
+          create('stop', { offset, 'stop-color': line.ink, 'stop-opacity': opacity }, gradient);
+        }
+        create('rect', { 'data-mask-line': '', x: line.x, y, width: line.right - line.x, height, rx: entry.id === 'slim-dew' ? height / 2 : 3, fill: `url(#${gradientId})` });
+        if (entry.id === 'slim-dew') create('path', { d: `M ${line.x + height / 2} ${y + .6} H ${line.right - height / 2}`, stroke: line.ink, 'stroke-opacity': .42, 'stroke-width': 1.2, fill: 'none' });
+      }
+    }
   }
   function removeMasks(group) {
     // Moving text out of a wrapper can collapse a live Range; restore its endpoints.
@@ -1225,7 +1302,7 @@
         try { owner.getSelection().setBaseAndExtent(a, ao, f, fo); } catch {}
       }
     }
-    schedule();
+    renderMaskLayers(); schedule();
   }
   function maskClick(event) {
     const span = event.target.closest?.('.tsd-mask'), group = masks.get(span);
@@ -1327,7 +1404,7 @@
       applyMaskStrength(span);
       text.replaceWith(span); span.append(text); masks.set(span, group);
     }
-    owner.getSelection()?.removeAllRanges(); clearSelection(); schedule();
+    owner.getSelection()?.removeAllRanges(); clearSelection(); renderMaskLayers(); schedule();
   });
   listen(clearMasksButton, 'click', () => removeMasks());
   function readSelection() {
@@ -1512,7 +1589,7 @@
     if (busy) return;
     pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule();
   }
-  function reset() { if (editPosition && (context().getCurrentChatId?.() ?? context().chatId) !== editPosition.contextId) releaseEditPosition(); cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
+  function reset() { if (editPosition && (context().getCurrentChatId?.() ?? context().chatId) !== editPosition.contextId) releaseEditPosition(); removeMasks(); cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
   let avoidanceTimer = 0;
   function placeToolbar(preferred, v, element = toolbar, selectedRects = []) {
     const bounds = element.getBoundingClientRect(), width = bounds.width, height = bounds.height;
@@ -1562,6 +1639,7 @@
   function update() {
     frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; if (disposed) return;
     try {
+      renderMaskLayers();
       if (inlineEdit) { layoutOverlays(); toolbar.hidden = floating.hidden = true; return; }
       trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled; pencil.hidden = !config.editEnabled;
       eye.hidden = config.persistentEye;
@@ -1840,6 +1918,7 @@
   function cleanup() {
     if (disposed) return;
     removeMasks(); host.clearInterval(frameScanTimer);
+    for (const { svg } of maskLayers.values()) svg.remove(); maskLayers.clear();
     for (const release of frameDocuments.values()) release(); frameDocuments.clear();
     releaseEditPosition(); cancelInlineEdit(); editOrigin.remove();
     disposed = true; restoreRaw(); off.forEach(fn => { try { fn(); } catch {} }); nodes.forEach(el => el.remove());
