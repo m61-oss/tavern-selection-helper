@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.8 | by M61
+/* 选中文字助手 v1.1.24-dev.9 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -263,6 +263,29 @@
     paint: (ink, strength) => ({
       background: `color-mix(in srgb, ${ink} ${16 * strength / 65}%, transparent)`,
       'text-shadow': `0 0 ${.55 * strength / 65}em color-mix(in srgb, ${ink} ${strength === 0 ? 100 : 40}%, transparent)`,
+    }),
+  }, {
+    id: 'smear', name: '柔边涂抹',
+    paint: (ink, strength) => ({
+      background: `linear-gradient(to bottom, transparent 9%, color-mix(in srgb, ${ink} ${45 + strength * .55}%, transparent) 24%, color-mix(in srgb, ${ink} ${45 + strength * .55}%, transparent) 76%, transparent 91%)`,
+      'border-radius': '.28em .36em .3em .24em',
+      filter: 'blur(.65px)',
+    }),
+  }, {
+    id: 'frost', name: '磨砂雾条',
+    paint: (ink, strength) => ({
+      background: `linear-gradient(to bottom, transparent 5%, color-mix(in srgb, ${ink} ${30 + strength * .35}%, transparent) 22%, color-mix(in srgb, ${ink} ${40 + strength * .4}%, transparent) 50%, color-mix(in srgb, ${ink} ${30 + strength * .35}%, transparent) 78%, transparent 95%)`,
+      'border-radius': '.24em',
+      'box-shadow': `inset 0 1px 0 color-mix(in srgb, ${ink} 12%, transparent)`,
+      filter: 'blur(.4px)',
+    }),
+  }, {
+    id: 'cream', name: '奶油笔刷',
+    paint: (ink, strength) => ({
+      background: `linear-gradient(178deg, transparent 7%, color-mix(in srgb, ${ink} ${58 + strength * .42}%, transparent) 19%, color-mix(in srgb, ${ink} ${65 + strength * .35}%, transparent) 72%, transparent 93%)`,
+      'border-radius': '.55em .28em .48em .32em / .3em .48em .26em .42em',
+      'box-shadow': `inset 0 .12em .1em color-mix(in srgb, ${ink} 18%, transparent), inset 0 -.1em .08em color-mix(in srgb, ${ink} 10%, transparent)`,
+      filter: 'blur(.35px)',
     }),
   }];
   let config;
@@ -1174,6 +1197,9 @@
     const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
     span.style.setProperty('color', 'transparent', 'important');
     span.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+    // Reset all style-owned properties so changing styles never leaves old effects behind.
+    const defaults = { background: 'transparent', 'text-shadow': 'none', 'border-radius': '0', 'box-shadow': 'none', filter: 'none', 'mask-image': entry.id === 'classic' ? 'none' : 'linear-gradient(to right, transparent, black 3px, black calc(100% - 3px), transparent)' };
+    for (const [property, value] of Object.entries(defaults)) span.style.setProperty(property, value, 'important');
     for (const [property, value] of Object.entries(entry.paint(color, config.maskStrength))) span.style.setProperty(property, value, 'important');
     span.style.setProperty('box-decoration-break', 'clone', 'important');
     span.style.setProperty('-webkit-box-decoration-break', 'clone', 'important');
