@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.6 | by M61
+/* 选中文字助手 v1.1.24-dev.7 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.6', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -467,10 +467,17 @@
     #tsd-toggles input:checked+.tsd-switch{background:var(--tsd-text);border-color:var(--tsd-text)}
     #tsd-toggles input:checked+.tsd-switch::before{left:19px;opacity:1;background:var(--SmartThemeBlurTintColor,#252525)}
     #tsd-toggles input:focus-visible+.tsd-switch{outline:2px solid var(--tsd-text);outline-offset:3px}
-    #tsd-mask-appearance{margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--tsd-line)}
-    #tsd-mask-style-row{display:flex;align-items:center;gap:12px;padding:6px 2px}
-    #tsd-mask-style-row label{flex:none;margin:0;font-size:14px}
-    #tsd-mask-style{flex:1;min-width:0;min-height:34px;margin:0;padding:4px 8px;border:1px solid var(--tsd-border);border-radius:6px;color:var(--tsd-text);background:var(--SmartThemeBlurTintColor,#252525);font:inherit}
+    #tsd-mask-appearance{margin:0 0 16px;border:1px solid var(--tsd-line);border-radius:8px;background:var(--tsd-veil)}
+    #tsd-mask-summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;box-sizing:border-box;cursor:pointer;list-style:none;font-size:14px}
+    #tsd-mask-summary::-webkit-details-marker{display:none}
+    #tsd-mask-summary::after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);flex:none;opacity:.65;margin:0 3px 3px}
+    #tsd-mask-appearance[open]>#tsd-mask-summary::after{transform:rotate(225deg);margin-bottom:-3px}
+    #tsd-mask-summary:focus-visible{outline:2px solid var(--tsd-text);outline-offset:2px;border-radius:8px}
+    #tsd-mask-summary-value{margin-left:auto;min-width:0;text-align:right;font-size:12px;opacity:.65;overflow-wrap:anywhere}
+    #tsd-mask-body{padding:4px 12px 12px}
+    #tsd-mask-style-row{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 10px}
+    #tsd-mask-style-row button{flex:none;max-width:100%;min-height:32px;margin:0;padding:5px 12px;border:1px solid var(--tsd-border);border-radius:99px;color:var(--tsd-text);background:transparent;font:inherit;font-size:13px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+    #tsd-mask-style-row button[aria-pressed=true]{background:var(--tsd-active);border-color:color-mix(in srgb,var(--tsd-text) 40%,transparent)}
     #tsd-mask-sample{padding:14px 12px;margin:6px 0 8px;border:1px solid var(--tsd-line);border-radius:6px;background:var(--tsd-veil);font-size:15px;line-height:1.8;overflow-wrap:anywhere;user-select:none}
     #tsd-mask-sample-caption{display:block;font-size:12px;opacity:.7;margin-bottom:6px}
     #tsd-mask-options{display:flex;align-items:center;gap:12px;margin:0;padding:4px 2px}
@@ -560,18 +567,26 @@
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
   const maskToggle = featureToggle('tsd-enable-mask', '打码', config.maskEnabled, 'fa-smog');
-  const maskAppearance = make('div', 'tsd-mask-appearance', panelScroll);
-  const maskStyleRow = make('div', 'tsd-mask-style-row', maskAppearance);
-  const maskStyleLabel = make('label', '', maskStyleRow); maskStyleLabel.htmlFor = 'tsd-mask-style'; maskStyleLabel.textContent = '打码样式';
-  const maskStyleSelect = make('select', 'tsd-mask-style', maskStyleRow);
+  const maskAppearance = make('details', 'tsd-mask-appearance', panelScroll);
+  const maskSummary = make('summary', 'tsd-mask-summary', maskAppearance);
+  make('span', '', maskSummary).textContent = '模糊样式';
+  const maskSummaryValue = make('span', 'tsd-mask-summary-value', maskSummary);
+  const maskBody = make('div', 'tsd-mask-body', maskAppearance);
+  const maskStyleRow = make('div', 'tsd-mask-style-row', maskBody);
+  maskStyleRow.setAttribute('role', 'group'); maskStyleRow.setAttribute('aria-label', '打码样式');
   for (const entry of maskStyles) {
-    const option = make('option', '', maskStyleSelect); option.value = entry.id; option.textContent = entry.name;
+    const button = make('button', '', maskStyleRow); button.type = 'button'; button.dataset.style = entry.id; button.textContent = entry.name;
+    listen(button, 'click', () => {
+      config.maskStyle = entry.id;
+      for (const span of masks.keys()) applyMaskStrength(span);
+      renderMaskStyleControls(); renderMaskPreview(); saveConfig();
+    });
   }
-  const maskSample = make('div', 'tsd-mask-sample', maskAppearance);
+  const maskOptions = make('div', 'tsd-mask-options', maskBody);
+  const maskSample = make('div', 'tsd-mask-sample', maskBody);
   make('span', 'tsd-mask-sample-caption', maskSample).textContent = '效果预览';
   const maskSampleText = make('span', '', maskSample); maskSampleText.className = 'tsd-mask-preview';
   maskSampleText.textContent = '这是一段打码示例文字。';
-  const maskOptions = make('div', 'tsd-mask-options', maskAppearance);
   const maskLabel = make('label', '', maskOptions); maskLabel.htmlFor = 'tsd-mask-strength';
   maskLabel.textContent = '打码强度';
   const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
@@ -597,13 +612,19 @@
   const editCancel = make('button', 'tsd-edit-cancel', editActions); editCancel.type = 'button'; editCancel.textContent = '取消';
   const editSave = make('button', 'tsd-edit-save', editActions); editSave.type = 'submit'; editSave.textContent = '保存';
   const currentGroup = () => config.groups.find(g => g.id === activeGroup);
+  function renderMaskStyleControls() {
+    const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
+    maskSummaryValue.textContent = `${entry.name} · ${config.maskStrength}%`;
+    for (const button of maskStyleRow.children) button.setAttribute('aria-pressed', String(button.dataset.style === entry.id));
+  }
+  listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); });
   function renderPanel() {
     const managing = panelMode === 'settings';
     panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
     toggles.hidden = !managing || !!editorState;
     maskOptions.hidden = !managing || !!editorState || !config.maskEnabled;
     maskAppearance.hidden = maskOptions.hidden;
-    maskStyleSelect.value = config.maskStyle;
+    renderMaskStyleControls();
     renderMaskPreview();
     maskToggle.checked = config.maskEnabled;
     maskStrength.value = String(config.maskStrength); maskStrengthValue.textContent = `${config.maskStrength}%`;
@@ -643,6 +664,7 @@
     layoutOverlays();
   }
   function openPanel(mode) {
+    maskAppearance.open = false;
     panelMode = mode; editorState = null; panel.hidden = false; toolbar.hidden = floating.hidden = true;
     panel.classList.toggle('tsd-picker', mode === 'replace');
     panelDialog.setAttribute('aria-modal', String(mode === 'settings'));
@@ -674,15 +696,10 @@
     config.maskStrength = Number(maskStrength.value);
     maskStrengthValue.textContent = `${config.maskStrength}%`;
     maskStrength.setAttribute('aria-valuetext', `${config.maskStrength}%`);
+    renderMaskStyleControls();
     for (const span of masks.keys()) applyMaskStrength(span);
     renderMaskPreview();
     saveConfig();
-  });
-  listen(maskStyleSelect, 'change', () => {
-    if (!maskStyles.some(s => s.id === maskStyleSelect.value)) return;
-    config.maskStyle = maskStyleSelect.value;
-    for (const span of masks.keys()) applyMaskStrength(span);
-    renderMaskPreview(); saveConfig();
   });
   listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
   listen(inlineEditToggle, 'change', () => { config.editEnabled = inlineEditToggle.checked; saveConfig(); schedule(); });
