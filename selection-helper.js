@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.5 | by M61
+/* 选中文字助手 v1.1.24-dev.6 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.5', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.6', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -257,6 +257,14 @@
   const readVariables = typeof getVariables === 'function' ? getVariables : null;
   const writeVariables = typeof replaceVariables === 'function' ? replaceVariables : null;
   const settingsKey = 'selectionHelper';
+  // Each style supplies the same properties to both chat masks and the preview.
+  const maskStyles = [{
+    id: 'classic', name: '经典模糊',
+    paint: (ink, strength) => ({
+      background: `color-mix(in srgb, ${ink} ${16 * strength / 65}%, transparent)`,
+      'text-shadow': `0 0 ${.55 * strength / 65}em color-mix(in srgb, ${ink} ${strength === 0 ? 100 : 40}%, transparent)`,
+    }),
+  }];
   let config;
   try {
     config = readVariables && writeVariables ? readVariables({ type: 'script' })[settingsKey] : JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null');
@@ -264,6 +272,7 @@
   config = config && typeof config === 'object' ? config : {};
   config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
     maskEnabled: config.maskEnabled !== false,
+    maskStyle: maskStyles.some(s => s.id === config.maskStyle) ? config.maskStyle : 'classic',
     maskStrength: Number.isFinite(config.maskStrength) ? Math.round(Math.max(0, Math.min(100, config.maskStrength))) : 65,
     groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
       id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
@@ -458,7 +467,13 @@
     #tsd-toggles input:checked+.tsd-switch{background:var(--tsd-text);border-color:var(--tsd-text)}
     #tsd-toggles input:checked+.tsd-switch::before{left:19px;opacity:1;background:var(--SmartThemeBlurTintColor,#252525)}
     #tsd-toggles input:focus-visible+.tsd-switch{outline:2px solid var(--tsd-text);outline-offset:3px}
-    #tsd-mask-options{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:4px 2px 12px;border-bottom:1px solid var(--tsd-line)}
+    #tsd-mask-appearance{margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--tsd-line)}
+    #tsd-mask-style-row{display:flex;align-items:center;gap:12px;padding:6px 2px}
+    #tsd-mask-style-row label{flex:none;margin:0;font-size:14px}
+    #tsd-mask-style{flex:1;min-width:0;min-height:34px;margin:0;padding:4px 8px;border:1px solid var(--tsd-border);border-radius:6px;color:var(--tsd-text);background:var(--SmartThemeBlurTintColor,#252525);font:inherit}
+    #tsd-mask-sample{padding:14px 12px;margin:6px 0 8px;border:1px solid var(--tsd-line);border-radius:6px;background:var(--tsd-veil);font-size:15px;line-height:1.8;overflow-wrap:anywhere;user-select:none}
+    #tsd-mask-sample-caption{display:block;font-size:12px;opacity:.7;margin-bottom:6px}
+    #tsd-mask-options{display:flex;align-items:center;gap:12px;margin:0;padding:4px 2px}
     #tsd-mask-options label{flex:none;margin:0;font-size:14px;white-space:nowrap}
     #tsd-mask-strength-value{font-variant-numeric:tabular-nums;min-width:4ch;text-align:right}
     #tsd-mask-strength{appearance:none;-webkit-appearance:none;display:block;position:static;transform:none;opacity:1;flex:1;min-width:0;width:0;height:28px;margin:0;background:transparent;border:0;box-shadow:none;padding:0;cursor:pointer}
@@ -545,7 +560,18 @@
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
   const maskToggle = featureToggle('tsd-enable-mask', '打码', config.maskEnabled, 'fa-smog');
-  const maskOptions = make('div', 'tsd-mask-options', panelScroll);
+  const maskAppearance = make('div', 'tsd-mask-appearance', panelScroll);
+  const maskStyleRow = make('div', 'tsd-mask-style-row', maskAppearance);
+  const maskStyleLabel = make('label', '', maskStyleRow); maskStyleLabel.htmlFor = 'tsd-mask-style'; maskStyleLabel.textContent = '打码样式';
+  const maskStyleSelect = make('select', 'tsd-mask-style', maskStyleRow);
+  for (const entry of maskStyles) {
+    const option = make('option', '', maskStyleSelect); option.value = entry.id; option.textContent = entry.name;
+  }
+  const maskSample = make('div', 'tsd-mask-sample', maskAppearance);
+  make('span', 'tsd-mask-sample-caption', maskSample).textContent = '效果预览';
+  const maskSampleText = make('span', '', maskSample); maskSampleText.className = 'tsd-mask-preview';
+  maskSampleText.textContent = '这是一段打码示例文字。';
+  const maskOptions = make('div', 'tsd-mask-options', maskAppearance);
   const maskLabel = make('label', '', maskOptions); maskLabel.htmlFor = 'tsd-mask-strength';
   maskLabel.textContent = '打码强度';
   const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
@@ -576,6 +602,9 @@
     panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
     toggles.hidden = !managing || !!editorState;
     maskOptions.hidden = !managing || !!editorState || !config.maskEnabled;
+    maskAppearance.hidden = maskOptions.hidden;
+    maskStyleSelect.value = config.maskStyle;
+    renderMaskPreview();
     maskToggle.checked = config.maskEnabled;
     maskStrength.value = String(config.maskStrength); maskStrengthValue.textContent = `${config.maskStrength}%`;
     maskStrength.setAttribute('aria-valuetext', `${config.maskStrength}%`);
@@ -646,7 +675,14 @@
     maskStrengthValue.textContent = `${config.maskStrength}%`;
     maskStrength.setAttribute('aria-valuetext', `${config.maskStrength}%`);
     for (const span of masks.keys()) applyMaskStrength(span);
+    renderMaskPreview();
     saveConfig();
+  });
+  listen(maskStyleSelect, 'change', () => {
+    if (!maskStyles.some(s => s.id === maskStyleSelect.value)) return;
+    config.maskStyle = maskStyleSelect.value;
+    for (const span of masks.keys()) applyMaskStrength(span);
+    renderMaskPreview(); saveConfig();
   });
   listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
   listen(inlineEditToggle, 'change', () => { config.editEnabled = inlineEditToggle.checked; saveConfig(); schedule(); });
@@ -1066,23 +1102,16 @@
   style.textContent += maskCSS;
   function applyMaskStrength(span) {
     const color = span.style.getPropertyValue('--tsd-mask-ink');
-    const strength = config.maskStrength / 100;
-    const coverage = Math.min(1, strength * 2);
-    // Replace recognizable strokes with a compact texture, rather than spreading
-    // a larger glyph shadow outside the line. Inline backgrounds preserve wrapping.
-    const ink = color.replace(/[<>&"']/g, '');
-    const strokes = Array.from({ length: 24 }, (_, i) => {
-      const height = 6 + (i * 7 % 9);
-      return `<path d="M${i * 5 + 2} ${12 - height / 2}v${height}"/>`;
-    }).join('');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24"><defs><filter id="fog" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="${1 + strength * 1.2}"/></filter></defs><g stroke="${ink}" stroke-width="4" stroke-linecap="round" opacity="${coverage}" filter="url(#fog)">${strokes}</g></svg>`;
-    span.style.setProperty('background-image', `url("data:image/svg+xml,${encodeURIComponent(svg)}")`, 'important');
-    span.style.setProperty('background-size', '5em 1em', 'important');
-    span.style.setProperty('background-position', 'left center', 'important');
-    span.style.setProperty('background-repeat', 'repeat-x', 'important');
+    const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
+    span.style.setProperty('color', 'transparent', 'important');
+    span.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+    for (const [property, value] of Object.entries(entry.paint(color, config.maskStrength))) span.style.setProperty(property, value, 'important');
     span.style.setProperty('box-decoration-break', 'clone', 'important');
     span.style.setProperty('-webkit-box-decoration-break', 'clone', 'important');
-    span.style.setProperty('text-shadow', `0 0 ${strength * .32}em color-mix(in srgb, ${color} ${(1 - coverage) * 100}%, transparent)`, 'important');
+  }
+  function renderMaskPreview() {
+    maskSampleText.style.setProperty('--tsd-mask-ink', host.getComputedStyle(maskSample).color);
+    applyMaskStrength(maskSampleText);
   }
   function removeMasks(group) {
     // Moving text out of a wrapper can collapse a live Range; restore its endpoints.
