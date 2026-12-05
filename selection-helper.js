@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.11 | by M61
+/* 选中文字助手 v1.1.24-dev.12 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.11', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.12', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1247,7 +1247,8 @@
         const svg = owner.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.classList.add(key === maskSampleText ? 'tsd-mask-preview-layer' : 'tsd-mask-layer');
         svg.setAttribute('aria-hidden', 'true');
-        svg.style.cssText = `position:fixed!important;inset:0!important;width:100%!important;height:100%!important;pointer-events:none!important;overflow:hidden!important;z-index:${key === maskSampleText ? 2147483101 : 39}!important`;
+        // Theme chat backgrounds can create a stacking context above normal UI layers.
+        svg.style.cssText = `position:fixed!important;inset:0!important;width:100%!important;height:100%!important;display:block!important;pointer-events:none!important;overflow:hidden!important;z-index:${key === maskSampleText ? 2147483101 : 2147482999}!important`;
         owner.body.append(svg); state = { svg, signature: '' }; maskLayers.set(key, state);
       }
       const signature = JSON.stringify([entry.id, config.maskStrength, glyphs]);
