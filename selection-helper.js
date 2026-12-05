@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.9 | by M61
+/* 选中文字助手 v1.1.24-dev.10 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -613,7 +613,7 @@
   const maskSampleText = make('span', '', maskSample); maskSampleText.className = 'tsd-mask-preview';
   maskSampleText.textContent = '这是一段打码示例文字。';
   const maskLabel = make('label', '', maskOptions); maskLabel.htmlFor = 'tsd-mask-strength';
-  maskLabel.textContent = '打码强度';
+  maskLabel.textContent = '浓淡';
   const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
   maskStrength.type = 'range'; maskStrength.min = '0'; maskStrength.max = '100'; maskStrength.step = '1';
   const maskStrengthValue = make('output', 'tsd-mask-strength-value', maskOptions); maskStrengthValue.htmlFor = 'tsd-mask-strength';
