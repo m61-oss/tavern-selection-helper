@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.22-dev.7 | by M61
+/* 选中文字助手 v1.1.22-dev.8 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.22-dev.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.22-dev.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -421,7 +421,7 @@
     #tsd-panel.tsd-picker .tsd-phrase-use{border-color:var(--tsd-border);background:var(--tsd-veil);border-radius:99px}
     #tsd-panel.tsd-picker .tsd-phrase-use:hover{background:var(--tsd-hover);border-color:color-mix(in srgb,var(--tsd-text) 22%,transparent)}
     #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
-    .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:normal!important;word-break:normal!important;outline:1px solid #38bdf8!important;outline-offset:1px!important;background:rgba(125,211,252,.045)!important;box-shadow:inset 0 1px 0 rgba(224,247,255,.18),0 2px 4px rgba(0,0,0,.16)!important;border-radius:2px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
+    .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:normal!important;word-break:normal!important;outline:1.25px dashed color-mix(in srgb,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#80bfa5)) 70%,transparent)!important;outline-offset:2px!important;background:color-mix(in srgb,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#80bfa5)) 8%,transparent)!important;box-shadow:none!important;border-radius:5px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
     .tsd-inline-input.tsd-inline-multiline{outline:none!important;background:transparent!important;box-shadow:none!important}
     #tsd-inline-frame{position:fixed;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible}
     #tsd-inline-frame svg{display:block;overflow:visible;pointer-events:none!important}
@@ -635,6 +635,31 @@
     return { left: v?.offsetLeft || 0, top: v?.offsetTop || 0, width: v?.width || host.innerWidth, height: v?.height || host.innerHeight };
   }
   function position(el, point) { el.style.left = `${point.x}px`; el.style.top = `${point.y}px`; }
+  function buildRoundedPolygonPath(points, maxRadius = 5) {
+    const clean = [];
+    for (const p of points) {
+      const prev = clean.at(-1);
+      if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 0.5) clean.push(p);
+    }
+    const m = clean.length;
+    if (m < 3) return '';
+    let d = '';
+    for (let i = 0; i < m; i++) {
+      const prev = clean[(i - 1 + m) % m], curr = clean[i], next = clean[(i + 1) % m];
+      const v1x = curr[0] - prev[0], v1y = curr[1] - prev[1];
+      const v2x = next[0] - curr[0], v2y = next[1] - curr[1];
+      const len1 = Math.hypot(v1x, v1y), len2 = Math.hypot(v2x, v2y);
+      const r = Math.min(maxRadius, len1 / 2.2, len2 / 2.2);
+      if (r < 0.5) {
+        d += `${i === 0 ? 'M' : ' L'}${curr[0].toFixed(1)},${curr[1].toFixed(1)}`;
+        continue;
+      }
+      const startX = curr[0] - (v1x / len1) * r, startY = curr[1] - (v1y / len1) * r;
+      const endX = curr[0] + (v2x / len2) * r, endY = curr[1] + (v2y / len2) * r;
+      d += `${i === 0 ? 'M' : ' L'}${startX.toFixed(1)},${startY.toFixed(1)} Q${curr[0].toFixed(1)},${curr[1].toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}`;
+    }
+    return d + ' Z';
+  }
   let inlineVisibilityTimer = 0, inlineSettleUntil = 0;
   function settleInlineViewport() {
     if (!inlineEdit) return;
@@ -673,7 +698,7 @@
     const v = viewport();
     if (inlineEdit) {
       const rect = inlineEdit.input.getBoundingClientRect();
-      const rects = [...inlineEdit.input.getClientRects()].filter(r => r.height > 0);
+      const rects = [...inlineEdit.input.getClientRects()].filter(r => r.height > 0 && r.width > 0);
       const multiline = rects.length > 1 || inlineEdit.input.textContent.includes('\n');
       inlineEdit.input.classList.toggle('tsd-inline-multiline', multiline);
       inlineFrame.hidden = !multiline;
@@ -685,40 +710,35 @@
         const lines = [];
         for (const r of rects.sort((a, b) => a.top - b.top || a.left - b.left)) {
           const last = lines.at(-1);
-          if (last && Math.abs(last.top - r.top) < 1) {
+          if (last && Math.abs(last.top - r.top) < 2) {
             last.left = Math.min(last.left, r.left); last.right = Math.max(last.right, r.right); last.bottom = Math.max(last.bottom, r.bottom);
           } else lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
         }
         const x = value => value - rect.left + 3, y = value => value - rect.top + 3;
+        const padX = 3, padY = 1.5;
         const points = [];
         if (lines.length) {
-          points.push([x(lines[0].left) - 2, y(lines[0].top) - 2], [x(lines[0].right) + 2, y(lines[0].top) - 2]);
+          points.push([x(lines[0].left) - padX, y(lines[0].top) - padY], [x(lines[0].right) + padX, y(lines[0].top) - padY]);
           for (let i = 0; i < lines.length - 1; i++) {
             const middle = y((lines[i].bottom + lines[i + 1].top) / 2);
-            points.push([x(lines[i].right) + 2, middle], [x(lines[i + 1].right) + 2, middle]);
+            points.push([x(lines[i].right) + padX, middle], [x(lines[i + 1].right) + padX, middle]);
           }
           const last = lines.at(-1);
-          points.push([x(last.right) + 2, y(last.bottom) + 2], [x(last.left) - 2, y(last.bottom) + 2]);
+          points.push([x(last.right) + padX, y(last.bottom) + padY], [x(last.left) - padX, y(last.bottom) + padY]);
           for (let i = lines.length - 1; i > 0; i--) {
             const middle = y((lines[i - 1].bottom + lines[i].top) / 2);
-            points.push([x(lines[i].left) - 2, middle], [x(lines[i - 1].left) - 2, middle]);
+            points.push([x(lines[i].left) - padX, middle], [x(lines[i - 1].left) - padX, middle]);
           }
         }
         const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('width', Math.max(8, rect.width + 6)); svg.setAttribute('height', Math.max(8, rect.height + 6));
-        const defs = doc.createElementNS('http://www.w3.org/2000/svg', 'defs');
-        const gradient = doc.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
-        gradient.id = 'tsd-inline-edge'; gradient.setAttribute('x2', '0'); gradient.setAttribute('y2', '1');
-        for (const [offset, color] of [['0%', '#bae6fd'], ['35%', '#7dd3fc'], ['100%', '#38bdf8']]) {
-          const stop = doc.createElementNS('http://www.w3.org/2000/svg', 'stop');
-          stop.setAttribute('offset', offset); stop.setAttribute('stop-color', color); gradient.append(stop);
-        }
-        defs.append(gradient); svg.append(defs);
-        const d = points.map(([a, b], i) => `${i ? 'L' : 'M'}${a},${b}`).join(' ') + ' Z';
+        const d = buildRoundedPolygonPath(points, 5);
         const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', d); path.setAttribute('fill', 'rgba(125,211,252,.045)'); path.setAttribute('stroke', 'url(#tsd-inline-edge)');
-        path.style.filter = 'drop-shadow(0 2px 2px rgba(0,0,0,.16))';
-        path.setAttribute('stroke-width', 1); path.setAttribute('stroke-linejoin', 'round'); svg.append(path);
+        path.setAttribute('d', d);
+        path.setAttribute('fill', 'color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, #80bfa5)) 8%, transparent)');
+        path.setAttribute('stroke', 'color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, #80bfa5)) 70%, transparent)');
+        path.setAttribute('stroke-width', '1.25'); path.setAttribute('stroke-dasharray', '4 3');
+        path.setAttribute('stroke-linejoin', 'round'); svg.append(path);
         inlineFrame.replaceChildren(svg);
       }
       const bounds = inlineActions.getBoundingClientRect();
