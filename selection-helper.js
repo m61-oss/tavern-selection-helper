@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.22-dev.4 | by M61
+/* 选中文字助手 v1.1.22-dev.5 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.22-dev.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.22-dev.5', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -423,7 +423,8 @@
     #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
     .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:normal!important;word-break:normal!important;outline:2px solid #38bdf8!important;outline-offset:1px!important;box-shadow:0 0 0 4px #14212b!important;border-radius:2px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
     .tsd-inline-input.tsd-inline-multiline{outline:none!important;box-shadow:none!important}
-    #tsd-inline-frame{position:fixed;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:2px solid #38bdf8!important;box-shadow:0 0 0 4px #14212b!important;border-radius:2px}
+    #tsd-inline-frame{position:fixed;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible}
+    #tsd-inline-frame svg{display:block;overflow:visible;pointer-events:none!important}
     #tsd-inline-frame[hidden]{display:none!important}
     #tsd-inline-actions{position:fixed;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
     #tsd-inline-actions[hidden]{display:none!important}
@@ -648,8 +649,7 @@
   }
   function revealInlineCaret() {
     const edit = inlineEdit;
-    if (!edit || !edit.inputs.includes(doc.activeElement)) return;
-    edit.input = doc.activeElement;
+    if (!edit || doc.activeElement !== edit.input) return;
     const selection = host.getSelection();
     const range = selection?.rangeCount && selection.getRangeAt(0).cloneRange();
     const hasCaret = range && edit.input.contains(range.endContainer);
@@ -672,16 +672,47 @@
   function layoutOverlays() {
     const v = viewport();
     if (inlineEdit) {
-      const rects = inlineEdit.inputs.flatMap(input => [...input.getClientRects()]);
-      const rect = { left: Math.min(...rects.map(r => r.left)), top: Math.min(...rects.map(r => r.top)), right: Math.max(...rects.map(r => r.right)), bottom: Math.max(...rects.map(r => r.bottom)) };
-      rect.width = rect.right - rect.left; rect.height = rect.bottom - rect.top;
+      const rect = inlineEdit.input.getBoundingClientRect();
+      const rects = [...inlineEdit.input.getClientRects()].filter(r => r.height > 0);
       const multiline = rects.length > 1 || inlineEdit.input.textContent.includes('\n');
-      inlineEdit.inputs.forEach(input => input.classList.toggle('tsd-inline-multiline', multiline));
+      inlineEdit.input.classList.toggle('tsd-inline-multiline', multiline);
       inlineFrame.hidden = !multiline;
       if (multiline) {
         position(inlineFrame, { x: rect.left - 3, y: rect.top - 3 });
         inlineFrame.style.width = `${Math.max(8, rect.width + 6)}px`;
         inlineFrame.style.height = `${Math.max(8, rect.height + 6)}px`;
+        // Join adjacent line boxes at the line-gap midpoint, retaining short end lines.
+        const lines = [];
+        for (const r of rects.sort((a, b) => a.top - b.top || a.left - b.left)) {
+          const last = lines.at(-1);
+          if (last && Math.abs(last.top - r.top) < 1) {
+            last.left = Math.min(last.left, r.left); last.right = Math.max(last.right, r.right); last.bottom = Math.max(last.bottom, r.bottom);
+          } else lines.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+        }
+        const x = value => value - rect.left + 3, y = value => value - rect.top + 3;
+        const points = [];
+        if (lines.length) {
+          points.push([x(lines[0].left) - 2, y(lines[0].top) - 2], [x(lines[0].right) + 2, y(lines[0].top) - 2]);
+          for (let i = 0; i < lines.length - 1; i++) {
+            const middle = y((lines[i].bottom + lines[i + 1].top) / 2);
+            points.push([x(lines[i].right) + 2, middle], [x(lines[i + 1].right) + 2, middle]);
+          }
+          const last = lines.at(-1);
+          points.push([x(last.right) + 2, y(last.bottom) + 2], [x(last.left) - 2, y(last.bottom) + 2]);
+          for (let i = lines.length - 1; i > 0; i--) {
+            const middle = y((lines[i - 1].bottom + lines[i].top) / 2);
+            points.push([x(lines[i].left) - 2, middle], [x(lines[i - 1].left) - 2, middle]);
+          }
+        }
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('width', Math.max(8, rect.width + 6)); svg.setAttribute('height', Math.max(8, rect.height + 6));
+        const d = points.map(([a, b], i) => `${i ? 'L' : 'M'}${a},${b}`).join(' ') + ' Z';
+        for (const [color, width] of [['#14212b', 10], ['#38bdf8', 2]]) {
+          const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', d); path.setAttribute('fill', 'none'); path.setAttribute('stroke', color);
+          path.setAttribute('stroke-width', width); path.setAttribute('stroke-linejoin', 'round'); svg.append(path);
+        }
+        inlineFrame.replaceChildren(svg);
       }
       const bounds = inlineActions.getBoundingClientRect();
       position(inlineActions, clampPoint(rect.right, rect.bottom + 8, bounds.width, bounds.height, v));
@@ -1201,39 +1232,19 @@
       while (node !== container) { path.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes, node)); node = node.parentNode; }
       return path;
     };
+    const startPath = pathTo(range.startContainer), endPath = pathTo(range.endContainer);
     const startOffset = range.startOffset, endOffset = range.endOffset;
-    const fragments = [], walker = doc.createTreeWalker(container, host.NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (!range.intersectsNode(node)) continue;
-      const from = node === range.startContainer ? startOffset : 0;
-      const to = node === range.endContainer ? endOffset : node.length;
-      if (from === to) continue;
-      const part = doc.createRange(); part.setStart(node, from); part.setEnd(node, to);
-      const location = locateSource(p.area, part, p.text);
-      if (!location) { notify('无法准确定位这段文字，请点眼睛查看原文后重新选择。'); return; }
-      const previous = fragments.at(-1);
-      if (location.start < p.start || location.end > p.end || previous && location.start < previous.location.end) {
-        notify('无法准确定位这段文字，请点眼睛查看原文后重新选择。'); return;
-      }
-      fragments.push({ path: pathTo(node), from, to, location, text: part.toString(), whiteSpace: host.getComputedStyle(node.parentElement).whiteSpace });
-    }
     const original = [...container.childNodes];
     container.replaceChildren(...original.map(node => node.cloneNode(true)));
     const atPath = path => path.reduce((node, index) => node.childNodes[index], container);
-    // Resolve paths before splitting nodes, so sibling indices remain stable.
-    fragments.forEach(part => { part.node = atPath(part.path); });
-    for (const part of fragments) {
-      const input = doc.createElement('span');
-      input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
-      input.style.setProperty('white-space', part.whiteSpace, 'important');
-      input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
-      input.textContent = part.text;
-      const selected = part.node.splitText(part.from); selected.splitText(part.to - part.from); selected.replaceWith(input);
-      part.input = input;
-    }
-    const inputs = fragments.map(part => part.input), input = inputs.at(-1);
-    inlineEdit = { p, container, original, input, inputs, fragments };
+    range.setStart(atPath(startPath), startOffset); range.setEnd(atPath(endPath), endOffset);
+    range.deleteContents();
+    const input = doc.createElement('span');
+    input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
+    input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
+    input.textContent = p.selected;
+    range.insertNode(input);
+    inlineEdit = { p, container, original, input };
     inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
     input.focus({ preventScroll: true });
     const selection = host.getSelection(), caret = doc.createRange();
@@ -1242,33 +1253,23 @@
   });
   listen(inlineActions, 'pointerdown', e => e.preventDefault());
   listen(inlineCancel, 'click', cancelInlineEdit);
-  listen(doc, 'input', e => {
-    const part = inlineEdit?.fragments.find(part => part.input === e.target);
-    if (part) {
-      part.input.style.setProperty('white-space', part.input.textContent.includes('\n') ? 'pre-wrap' : part.whiteSpace, 'important');
-      revealInlineCaret(); schedule();
-    }
-  });
+  listen(doc, 'input', e => { if (inlineEdit?.input === e.target) { revealInlineCaret(); schedule(); } });
   listen(doc, 'keydown', e => {
     if (inlineEdit && e.key === 'Escape' && !busy) { e.preventDefault(); cancelInlineEdit(); }
   });
   listen(inlineSave, 'click', async () => {
     const edit = inlineEdit;
     if (!edit || blocked()) return;
+    const value = edit.input.innerText.replace(/\r\n?/g, '\n');
     const p = edit.p;
-    let next = p.text;
-    for (const part of [...edit.fragments].reverse()) {
-      const value = part.input.innerText.replace(/\r\n?/g, '\n');
-      if (value !== part.text) next = next.slice(0, part.location.start) + value + next.slice(part.location.end);
-    }
     if (!sameSnapshot(p, snapshot(p.id))) {
       cancelInlineEdit(); notify('消息或聊天已变化，已取消编辑，请重新选择。'); return;
     }
     cancelInlineEdit();
-    if (next === p.text) return;
+    if (value === p.selected) return;
     busy = true;
     try {
-      await saveEditedMessage(p, next);
+      await saveEditedMessage(p, p.text.slice(0, p.start) + value + p.text.slice(p.end));
     } catch (error) { console.error('[Selection Helper]', error); notify('编辑或保存失败，请核对消息后再试。'); }
     finally { busy = false; schedule(); }
   });
