@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.3 | by M61
+/* 选中文字助手 v1.1.24-dev.4 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -263,6 +263,7 @@
   } catch (e) { console.warn('[Selection Helper] Settings read failed', e); }
   config = config && typeof config === 'object' ? config : {};
   config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
+    maskEnabled: config.maskEnabled !== false,
     maskStrength: Number.isFinite(config.maskStrength) ? Math.round(Math.max(0, Math.min(100, config.maskStrength))) : 65,
     groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
       id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
@@ -457,10 +458,14 @@
     #tsd-toggles input:checked+.tsd-switch{background:var(--tsd-text);border-color:var(--tsd-text)}
     #tsd-toggles input:checked+.tsd-switch::before{left:19px;opacity:1;background:var(--SmartThemeBlurTintColor,#252525)}
     #tsd-toggles input:focus-visible+.tsd-switch{outline:2px solid var(--tsd-text);outline-offset:3px}
-    #tsd-mask-options{margin:0 0 12px;padding:8px 2px 12px;border-bottom:1px solid var(--tsd-line)}
-    #tsd-mask-options label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 8px;font-size:14px}
+    #tsd-mask-options{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:4px 2px 12px;border-bottom:1px solid var(--tsd-line)}
+    #tsd-mask-options label{flex:none;margin:0;font-size:14px;white-space:nowrap}
     #tsd-mask-strength-value{font-variant-numeric:tabular-nums;min-width:4ch;text-align:right}
-    #tsd-mask-strength{display:block;position:static;transform:none;opacity:1;width:100%;height:28px;margin:0;accent-color:var(--SmartThemeQuoteColor,#80bfa5);cursor:pointer}
+    #tsd-mask-strength{appearance:none;-webkit-appearance:none;display:block;position:static;transform:none;opacity:1;flex:1;min-width:0;width:0;height:28px;margin:0;background:transparent;border:0;box-shadow:none;padding:0;cursor:pointer}
+    #tsd-mask-strength::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:color-mix(in srgb,var(--tsd-text) 25%,transparent)}
+    #tsd-mask-strength::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:12px;height:12px;margin-top:-4.5px;border:0;border-radius:50%;background:var(--SmartThemeQuoteColor,#80bfa5)}
+    #tsd-mask-strength::-moz-range-track{height:3px;border:0;border-radius:3px;background:color-mix(in srgb,var(--tsd-text) 25%,transparent)}
+    #tsd-mask-strength::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--SmartThemeQuoteColor,#80bfa5)}
     #tsd-panel.tsd-picker #tsd-phrases-heading{display:none}
     #tsd-group-tabs{gap:4px}
     #tsd-group-tabs button{border:0;border-radius:99px;padding:6px 12px}
@@ -539,14 +544,13 @@
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
+  const maskToggle = featureToggle('tsd-enable-mask', '打码', config.maskEnabled, 'fa-smog');
   const maskOptions = make('div', 'tsd-mask-options', panelScroll);
   const maskLabel = make('label', '', maskOptions); maskLabel.htmlFor = 'tsd-mask-strength';
-  make('span', '', maskLabel).textContent = '打码模糊程度';
-  const maskStrengthValue = make('output', 'tsd-mask-strength-value', maskLabel); maskStrengthValue.htmlFor = 'tsd-mask-strength';
+  maskLabel.textContent = '打码强度';
   const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
   maskStrength.type = 'range'; maskStrength.min = '0'; maskStrength.max = '100'; maskStrength.step = '1';
-  const clearMasksSetting = iconButton('tsd-settings-clear-masks', '清除全部打码', 'fa-broom', panelScroll);
-  clearMasksSetting.append(doc.createTextNode(' 清除全部打码'));
+  const maskStrengthValue = make('output', 'tsd-mask-strength-value', maskOptions); maskStrengthValue.htmlFor = 'tsd-mask-strength';
   make('h4', 'tsd-phrases-heading', panelScroll).textContent = '快捷语';
   const panelTools = make('div', 'tsd-panel-tools', panelScroll);
   const tabs = make('div', 'tsd-group-tabs', panelTools); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷语分组');
@@ -571,11 +575,10 @@
     const managing = panelMode === 'settings';
     panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
     toggles.hidden = !managing || !!editorState;
-    maskOptions.hidden = !managing || !!editorState;
+    maskOptions.hidden = !managing || !!editorState || !config.maskEnabled;
+    maskToggle.checked = config.maskEnabled;
     maskStrength.value = String(config.maskStrength); maskStrengthValue.textContent = `${config.maskStrength}%`;
     maskStrength.setAttribute('aria-valuetext', `${config.maskStrength}%`);
-    clearMasksSetting.hidden = !managing || !!editorState;
-    clearMasksSetting.disabled = !masks.size;
     panelTools.hidden = groupActions.hidden = phraseList.hidden = !!editorState;
     editor.hidden = !editorState;
     groupAdd.hidden = !managing;
@@ -633,6 +636,11 @@
   }
   listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
   listen(deleteConfirmToggle, 'change', () => { config.deleteConfirm = deleteConfirmToggle.checked; saveConfig(); });
+  listen(maskToggle, 'change', () => {
+    config.maskEnabled = maskToggle.checked;
+    if (!config.maskEnabled) removeMasks();
+    saveConfig(); renderPanel();
+  });
   listen(maskStrength, 'input', () => {
     config.maskStrength = Number(maskStrength.value);
     maskStrengthValue.textContent = `${config.maskStrength}%`;
@@ -1058,8 +1066,8 @@
   style.textContent += maskCSS;
   function applyMaskStrength(span) {
     const color = span.style.getPropertyValue('--tsd-mask-ink');
-    const radius = config.maskStrength / 100 * .8;
-    span.style.setProperty('text-shadow', `0 0 ${radius}em ${color}, 0 0 ${radius * 1.3}em ${color}`, 'important');
+    const radius = config.maskStrength / 100 * .38;
+    span.style.setProperty('text-shadow', `0 0 ${radius}em ${color}`, 'important');
   }
   function removeMasks(group) {
     // Moving text out of a wrapper can collapse a live Range; restore its endpoints.
@@ -1159,7 +1167,7 @@
   }
   listen(maskButton, 'click', () => {
     const p = readMaskSelection();
-    if (!p || blocked()) return;
+    if (!p || blocked() || !config.maskEnabled) return;
     const { owner, area, range } = p, group = Symbol('mask'), parts = [];
     const walker = owner.createTreeWalker(area, 4);
     for (let node; (node = walker.nextNode());) {
@@ -1182,7 +1190,7 @@
     }
     owner.getSelection()?.removeAllRanges(); clearSelection(); schedule();
   });
-  for (const button of [clearMasksButton, clearMasksSetting]) listen(button, 'click', () => removeMasks());
+  listen(clearMasksButton, 'click', () => removeMasks());
   function readSelection() {
     const selection = host.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
@@ -1448,10 +1456,10 @@
       trash.hidden = !config.deleteEnabled || maskOnly;
       replace.hidden = !config.replaceEnabled || maskOnly;
       pencil.hidden = !config.editEnabled || maskOnly;
-      maskButton.hidden = !maskSelection;
+      maskButton.hidden = !maskSelection || !config.maskEnabled;
       clearMasksButton.hidden = !masks.size;
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
-      toolbar.hidden = !picked;
+      toolbar.hidden = !picked || [eye, trash, replace, pencil, maskButton, clearMasksButton].every(button => button.hidden);
       const s = host.getSelection();
       const hasSelection = s && !s.isCollapsed && s.rangeCount > 0;
       const target = config.persistentEye ? visibleFloor() : null;
