@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.22-dev.1 | by M61
+/* 选中文字助手 v1.1.22-dev.2 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -142,7 +142,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.22-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.22-dev.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -421,8 +421,9 @@
     #tsd-panel.tsd-picker .tsd-phrase-use{border-color:var(--tsd-border);background:var(--tsd-veil);border-radius:99px}
     #tsd-panel.tsd-picker .tsd-phrase-use:hover{background:var(--tsd-hover);border-color:color-mix(in srgb,var(--tsd-text) 22%,transparent)}
     #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
-    .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:anywhere;outline:none!important;box-shadow:none!important;border:0!important;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
-    #tsd-inline-frame{position:fixed;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:2px solid #38bdf8!important;box-shadow:0 0 0 1px #14212b!important;border-radius:4px}
+    .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:anywhere;outline:2px solid #38bdf8!important;outline-offset:1px!important;box-shadow:0 0 0 4px #14212b!important;border-radius:2px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
+    .tsd-inline-input.tsd-inline-multiline{outline:none!important;box-shadow:none!important}
+    #tsd-inline-frame{position:fixed;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:2px solid #38bdf8!important;box-shadow:0 0 0 4px #14212b!important;border-radius:2px}
     #tsd-inline-frame[hidden]{display:none!important}
     #tsd-inline-actions{position:fixed;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
     #tsd-inline-actions[hidden]{display:none!important}
@@ -671,10 +672,14 @@
     const v = viewport();
     if (inlineEdit) {
       const rect = inlineEdit.input.getBoundingClientRect();
-      inlineFrame.hidden = false;
-      position(inlineFrame, { x: rect.left - 3, y: rect.top - 3 });
-      inlineFrame.style.width = `${Math.max(8, rect.width + 6)}px`;
-      inlineFrame.style.height = `${Math.max(8, rect.height + 6)}px`;
+      const multiline = inlineEdit.input.getClientRects().length > 1 || inlineEdit.input.textContent.includes('\n');
+      inlineEdit.input.classList.toggle('tsd-inline-multiline', multiline);
+      inlineFrame.hidden = !multiline;
+      if (multiline) {
+        position(inlineFrame, { x: rect.left - 3, y: rect.top - 3 });
+        inlineFrame.style.width = `${Math.max(8, rect.width + 6)}px`;
+        inlineFrame.style.height = `${Math.max(8, rect.height + 6)}px`;
+      }
       const bounds = inlineActions.getBoundingClientRect();
       position(inlineActions, clampPoint(rect.right, rect.bottom + 8, bounds.width, bounds.height, v));
     }
