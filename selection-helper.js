@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.4 | by M61
+/* 选中文字助手 v1.1.24-dev.5 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.5', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1066,8 +1066,23 @@
   style.textContent += maskCSS;
   function applyMaskStrength(span) {
     const color = span.style.getPropertyValue('--tsd-mask-ink');
-    const radius = config.maskStrength / 100 * .38;
-    span.style.setProperty('text-shadow', `0 0 ${radius}em ${color}`, 'important');
+    const strength = config.maskStrength / 100;
+    const coverage = Math.min(1, strength * 2);
+    // Replace recognizable strokes with a compact texture, rather than spreading
+    // a larger glyph shadow outside the line. Inline backgrounds preserve wrapping.
+    const ink = color.replace(/[<>&"']/g, '');
+    const strokes = Array.from({ length: 24 }, (_, i) => {
+      const height = 6 + (i * 7 % 9);
+      return `<path d="M${i * 5 + 2} ${12 - height / 2}v${height}"/>`;
+    }).join('');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="24" viewBox="0 0 120 24"><defs><filter id="fog" x="-10%" y="-50%" width="120%" height="200%"><feGaussianBlur stdDeviation="${1 + strength * 1.2}"/></filter></defs><g stroke="${ink}" stroke-width="4" stroke-linecap="round" opacity="${coverage}" filter="url(#fog)">${strokes}</g></svg>`;
+    span.style.setProperty('background-image', `url("data:image/svg+xml,${encodeURIComponent(svg)}")`, 'important');
+    span.style.setProperty('background-size', '5em 1em', 'important');
+    span.style.setProperty('background-position', 'left center', 'important');
+    span.style.setProperty('background-repeat', 'repeat-x', 'important');
+    span.style.setProperty('box-decoration-break', 'clone', 'important');
+    span.style.setProperty('-webkit-box-decoration-break', 'clone', 'important');
+    span.style.setProperty('text-shadow', `0 0 ${strength * .32}em color-mix(in srgb, ${color} ${(1 - coverage) * 100}%, transparent)`, 'important');
   }
   function removeMasks(group) {
     // Moving text out of a wrapper can collapse a live Range; restore its endpoints.
@@ -1182,7 +1197,7 @@
       const text = a ? node.splitText(a) : node;
       const span = owner.createElement('span'); span.className = 'tsd-mask'; span.title = '点击解除这组打码';
       span.style.setProperty('--tsd-mask-ink', color);
-      // Theme rules can disable all text shadows; retain the mask's visible ink.
+      // Inline priority keeps theme text and background rules from exposing glyphs.
       span.style.setProperty('color', 'transparent', 'important');
       span.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
       applyMaskStrength(span);
