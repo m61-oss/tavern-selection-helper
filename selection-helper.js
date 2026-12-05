@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.22 | by M61
+/* 选中文字助手 v1.1.23-dev.1 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.22', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.23-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -252,6 +252,7 @@
   let inlineEdit = null;
   let floatPosition = null, drag = null, suppressClick = false;
   let endpointMemory = null;
+  let endpointScrollAt = 0;
   let hiddenReason = '等待选区', lastGenerationEvent = '无', updateError = null;
   const readVariables = typeof getVariables === 'function' ? getVariables : null;
   const writeVariables = typeof replaceVariables === 'function' ? replaceVariables : null;
@@ -311,12 +312,22 @@
             backwards ? fixed.startOffset : fixed.endOffset);
           r = s.getRangeAt(0); moving = previous.moving;
         }
+      } else if (startChanged && endChanged && previous.moving && Date.now() - endpointScrollAt < 1500 &&
+          !previous.area.contains(r.startContainer) && !previous.area.contains(r.endContainer) &&
+          r.intersectsNode(previous.area)) {
+        // A cross-screen browser jump can replace both handles with page boundaries.
+        s.setBaseAndExtent(previous.backwards ? previous.endNode : previous.startNode,
+          previous.backwards ? previous.end : previous.start,
+          previous.backwards ? previous.startNode : previous.endNode,
+          previous.backwards ? previous.start : previous.end);
+        r = s.getRangeAt(0); moving = previous.moving;
       } else if (!startChanged && !endChanged) moving = previous.moving;
     }
     const currentArea = areaOf(r.startContainer);
     endpointMemory = currentArea && currentArea === areaOf(r.endContainer) ? {
       area: currentArea, startNode: r.startContainer, start: r.startOffset,
       endNode: r.endContainer, end: r.endOffset, moving,
+      backwards: same(s.focusNode, s.focusOffset, r.startContainer, r.startOffset),
     } : null;
   }
   const off = [], nodes = [];
@@ -1442,7 +1453,7 @@
     schedule();
   });
   listen(doc, 'selectionchange', () => { protectEndpoints(); schedule(); });
-  listen(doc, 'scroll', schedule, { capture: true, passive: true });
+  listen(doc, 'scroll', () => { endpointScrollAt = Date.now(); schedule(); }, { capture: true, passive: true });
   listen(doc, 'scroll', () => {
     if (inlineEdit && Date.now() < inlineSettleUntil && !inlineVisibilityTimer) checkInlineViewport();
   }, { capture: true, passive: true });
