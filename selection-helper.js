@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.23-dev.1 | by M61
+/* 选中文字助手 v1.1.24-dev.1 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.23-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -262,7 +262,7 @@
     config = readVariables && writeVariables ? readVariables({ type: 'script' })[settingsKey] : JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null');
   } catch (e) { console.warn('[Selection Helper] Settings read failed', e); }
   config = config && typeof config === 'object' ? config : {};
-  config = { deleteEnabled: config.deleteEnabled !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
+  config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
     groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
       id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
     })) : [] };
@@ -494,6 +494,8 @@
   const trash = iconButton('tsd-delete', '删除选中文字', 'fa-trash-can', toolbar);
   const replace = iconButton('tsd-replace', '替换选中文字', 'fa-right-left', toolbar);
   const pencil = iconButton('tsd-inline-edit', '编辑选中文字', 'fa-pen', toolbar);
+  const maskButton = iconButton('tsd-mask', '模糊打码', 'fa-smog', toolbar);
+  const clearMasksButton = iconButton('tsd-clear-masks', '清除全部打码', 'fa-broom', toolbar);
   const inlineFrame = make('div', 'tsd-inline-frame'); inlineFrame.hidden = true; inlineFrame.setAttribute('aria-hidden', 'true');
   const inlineActions = make('div', 'tsd-inline-actions'); inlineActions.hidden = true;
   const inlineSave = iconButton('tsd-inline-save', '保存修改', 'fa-check', inlineActions);
@@ -528,9 +530,12 @@
     return input;
   }
   const deleteToggle = featureToggle('tsd-enable-delete', '删除', config.deleteEnabled, 'fa-trash-can');
+  const deleteConfirmToggle = featureToggle('tsd-delete-confirm', '删除前确认', config.deleteConfirm, 'fa-circle-check');
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
+  const clearMasksSetting = iconButton('tsd-settings-clear-masks', '清除全部打码', 'fa-broom', panelScroll);
+  clearMasksSetting.append(doc.createTextNode(' 清除全部打码'));
   make('h4', 'tsd-phrases-heading', panelScroll).textContent = '快捷语';
   const panelTools = make('div', 'tsd-panel-tools', panelScroll);
   const tabs = make('div', 'tsd-group-tabs', panelTools); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷语分组');
@@ -555,6 +560,8 @@
     const managing = panelMode === 'settings';
     panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
     toggles.hidden = !managing || !!editorState;
+    clearMasksSetting.hidden = !managing || !!editorState;
+    clearMasksSetting.disabled = !masks.size;
     panelTools.hidden = groupActions.hidden = phraseList.hidden = !!editorState;
     editor.hidden = !editorState;
     groupAdd.hidden = !managing;
@@ -584,6 +591,7 @@
     empty.hidden = !!editorState || !!group?.phrases.length;
     empty.textContent = !config.groups.length ? '暂无分组' : '暂无快捷语';
     deleteToggle.checked = config.deleteEnabled; replaceToggle.checked = config.replaceEnabled;
+    deleteConfirmToggle.checked = config.deleteConfirm;
     inlineEditToggle.checked = config.editEnabled;
     persistentEyeToggle.checked = config.persistentEye;
     layoutOverlays();
@@ -610,6 +618,7 @@
     (kind === 'group' ? editName : editText).focus({ preventScroll: true });
   }
   listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
+  listen(deleteConfirmToggle, 'change', () => { config.deleteConfirm = deleteConfirmToggle.checked; saveConfig(); });
   listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
   listen(inlineEditToggle, 'change', () => { config.editEnabled = inlineEditToggle.checked; saveConfig(); schedule(); });
   listen(persistentEyeToggle, 'change', () => {
@@ -710,14 +719,36 @@
     return d + ' Z';
   }
   let inlineVisibilityTimer = 0, inlineSettleUntil = 0;
-  function settleInlineViewport() {
+  function beginInlinePosition(input) {
+    const styles = [];
+    for (let parent = input.parentElement; parent; parent = parent.parentElement) {
+      if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
+      for (const property of ['overflow-anchor', 'scroll-behavior']) {
+        styles.push({ parent, property, value: parent.style.getPropertyValue(property), priority: parent.style.getPropertyPriority(property) });
+        parent.style.setProperty(property, property === 'overflow-anchor' ? 'none' : 'auto', 'important');
+      }
+    }
+    return () => {
+      for (const { parent, property, value, priority } of styles) {
+        if (value) parent.style.setProperty(property, value, priority); else parent.style.removeProperty(property);
+      }
+    };
+  }
+  function yieldInlinePosition() {
     if (!inlineEdit) return;
+    inlineEdit.manualScroll = true;
+    host.clearTimeout(inlineVisibilityTimer); inlineVisibilityTimer = 0; inlineSettleUntil = 0;
+  }
+  listen(doc, 'touchmove', yieldInlinePosition, { passive: true, capture: true });
+  listen(doc, 'wheel', yieldInlinePosition, { passive: true, capture: true });
+  function settleInlineViewport() {
+    if (!inlineEdit || inlineEdit.manualScroll) return;
     inlineSettleUntil = Date.now() + 1600;
     if (!inlineVisibilityTimer) checkInlineViewport();
   }
   function checkInlineViewport() {
     inlineVisibilityTimer = 0;
-    if (!inlineEdit) return;
+    if (!inlineEdit || inlineEdit.manualScroll) return;
     revealInlineCaret(); schedule();
     if (Date.now() < inlineSettleUntil) inlineVisibilityTimer = host.setTimeout(checkInlineViewport, 60);
   }
@@ -779,9 +810,12 @@
             points.push([x(lines[i].left) - padX, middle], [x(lines[i - 1].left) - padX, middle]);
           }
         }
+        const d = buildRoundedPolygonPath(points, 5);
+        const geometry = `${rect.width},${rect.height}:${d}`;
+        if (inlineEdit.frameGeometry !== geometry) {
+        inlineEdit.frameGeometry = geometry;
         const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('width', Math.max(8, rect.width + 6)); svg.setAttribute('height', Math.max(8, rect.height + 6));
-        const d = buildRoundedPolygonPath(points, 5);
         const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', d);
         path.setAttribute('fill', 'color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, #80bfa5)) 8%, transparent)');
@@ -789,6 +823,7 @@
         path.setAttribute('stroke-width', '1.25'); path.setAttribute('stroke-dasharray', '4 3');
         path.setAttribute('stroke-linejoin', 'round'); svg.append(path);
         inlineFrame.replaceChildren(svg);
+        }
       }
       const bounds = inlineActions.getBoundingClientRect();
       position(inlineActions, clampPoint(rect.right - bounds.width, rect.bottom + 8, bounds.width, bounds.height, v));
@@ -996,6 +1031,128 @@
       return { start, end };
     } catch { return null; }
   }
+  const masks = new Map(), frameDocuments = new Map();
+  let selectionDocument = doc;
+  const maskCSS = `.tsd-mask{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:0 0 .32em var(--tsd-mask-ink),0 0 .48em var(--tsd-mask-ink)!important;border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer}`;
+  style.textContent += maskCSS;
+  function removeMasks(group) {
+    // Moving text out of a wrapper can collapse a live Range; restore its endpoints.
+    const selections = new Map();
+    for (const owner of new Set([doc, ...[...masks.keys()].map(span => span.ownerDocument)])) {
+      const s = owner.getSelection();
+      if (s?.rangeCount && !s.isCollapsed) selections.set(owner, [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset]);
+    }
+    for (const [span, key] of masks) {
+      if (group && key !== group) continue;
+      if (span.parentNode) span.replaceWith(...span.childNodes);
+      masks.delete(span);
+    }
+    for (const [owner, [a, ao, f, fo]] of selections) {
+      if (a?.isConnected && f?.isConnected) {
+        try { owner.getSelection().setBaseAndExtent(a, ao, f, fo); } catch {}
+      }
+    }
+    schedule();
+  }
+  function maskClick(event) {
+    const span = event.target.closest?.('.tsd-mask'), group = masks.get(span);
+    if (!group || !span.ownerDocument.getSelection()?.isCollapsed) return;
+    event.preventDefault(); event.stopPropagation(); removeMasks(group);
+  }
+  listen(doc, 'click', maskClick, true);
+  function frameConnected(owner) {
+    try {
+      let current = owner;
+      while (current !== doc) {
+        const frame = current.defaultView?.frameElement;
+        if (!frame?.isConnected || frame.contentDocument !== current) return false;
+        if (frame.ownerDocument === doc) return !!frame.closest('#chat .mes[mesid]');
+        current = frame.ownerDocument;
+      }
+      return true;
+    } catch { return false; }
+  }
+  function scanFrames() {
+    const found = new Set();
+    function scan(owner) {
+      for (const frame of owner.querySelectorAll(owner === doc ? '#chat .mes[mesid] iframe' : 'iframe')) {
+        try {
+          const child = frame.contentDocument;
+          if (!child?.body || found.has(child)) continue;
+          found.add(child);
+          if (!frameDocuments.has(child)) {
+            const css = child.createElement('style'); css.id = 'tsd-mask-style'; css.textContent = maskCSS; child.head.append(css);
+            const selected = () => { selectionDocument = child; schedule(); };
+            const scrolled = () => schedule();
+            child.addEventListener('selectionchange', selected);
+            child.addEventListener('click', maskClick, true);
+            child.addEventListener('scroll', scrolled, true);
+            child.defaultView.addEventListener('resize', scrolled);
+            frameDocuments.set(child, () => {
+              child.removeEventListener('selectionchange', selected); child.removeEventListener('click', maskClick, true);
+              child.removeEventListener('scroll', scrolled, true); child.defaultView?.removeEventListener('resize', scrolled); css.remove();
+            });
+          }
+          scan(child);
+        } catch { /* Inaccessible frames have their own browser security boundary. */ }
+      }
+    }
+    scan(doc);
+    for (const [owner, release] of frameDocuments) if (!found.has(owner)) {
+      release(); frameDocuments.delete(owner);
+      if (selectionDocument === owner) selectionDocument = doc;
+    }
+    for (const span of masks.keys()) if (!span.isConnected || !frameConnected(span.ownerDocument)) masks.delete(span);
+  }
+  const frameScanTimer = host.setInterval(scanFrames, 900);
+  scanFrames();
+  function readMaskSelection() {
+    const owner = selectionDocument;
+    if (!frameConnected(owner)) return null;
+    const selection = owner.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
+    const range = selection.getRangeAt(0);
+    const element = node => node.nodeType === 1 ? node : node.parentElement;
+    const start = element(range.startContainer), end = element(range.endContainer);
+    const excluded = 'input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),script,style';
+    if (start?.closest(excluded) || end?.closest(excluded) || !range.toString().trim()) return null;
+    const area = owner === doc ? areaOf(range.startContainer) : owner.body;
+    if (!area || !area.contains(range.endContainer) || area.closest('.tsd-source-hidden')) return null;
+    if (owner === doc && !area.closest('#chat .mes[mesid]')) return null;
+    return { area, owner, range: range.cloneRange(), maskOnly: true };
+  }
+  function hostRect(rect, owner) {
+    let left = rect.left, top = rect.top, width = rect.width, height = rect.height;
+    while (owner !== doc) {
+      const frame = owner.defaultView.frameElement, bounds = frame.getBoundingClientRect();
+      const sx = bounds.width / (frame.offsetWidth || bounds.width), sy = bounds.height / (frame.offsetHeight || bounds.height);
+      left = bounds.left + (frame.clientLeft + left) * sx; top = bounds.top + (frame.clientTop + top) * sy;
+      width *= sx; height *= sy; owner = frame.ownerDocument;
+    }
+    return { left, top, right: left + width, bottom: top + height, width, height };
+  }
+  listen(maskButton, 'click', () => {
+    const p = readMaskSelection();
+    if (!p || blocked()) return;
+    const { owner, area, range } = p, group = Symbol('mask'), parts = [];
+    const walker = owner.createTreeWalker(area, 4);
+    for (let node; (node = walker.nextNode());) {
+      if (!range.intersectsNode(node) || !node.length || node.parentElement.closest('.tsd-mask,script,style,textarea,input,button,select,[hidden],[contenteditable]:not([contenteditable="false"])')) continue;
+      const a = node === range.startContainer ? range.startOffset : 0, b = node === range.endContainer ? range.endOffset : node.length;
+      const css = owner.defaultView.getComputedStyle(node.parentElement);
+      if (b > a && css.visibility === 'visible' && node.parentElement.getClientRects().length) parts.push({ node, a, b });
+    }
+    for (const { node, a, b } of parts.reverse()) {
+      const color = owner.defaultView.getComputedStyle(node.parentElement).color;
+      if (b < node.length) node.splitText(b);
+      const text = a ? node.splitText(a) : node;
+      const span = owner.createElement('span'); span.className = 'tsd-mask'; span.title = '点击解除这组打码';
+      span.style.setProperty('--tsd-mask-ink', color);
+      text.replaceWith(span); span.append(text); masks.set(span, group);
+    }
+    owner.getSelection()?.removeAllRanges(); clearSelection(); schedule();
+  });
+  for (const button of [clearMasksButton, clearMasksSetting]) listen(button, 'click', () => removeMasks());
   function readSelection() {
     const selection = host.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
@@ -1027,6 +1184,7 @@
   }
   function clearSelection() { endpointMemory = null; host.getSelection()?.removeAllRanges(); picked = null; }
   function captureEditableSelection() {
+    removeMasks();
     const p = captureSelection();
     if (!p || blocked()) return null;
     if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return null; }
@@ -1055,6 +1213,7 @@
     }
   }
   function restoreRaw(id, returnPosition = false) {
+    removeMasks();
     const views = id === undefined ? [...rawViews.values()] : [rawViews.get(id)].filter(Boolean);
     if (!views.length) return;
     const readingPosition = returnPosition ? captureReadingPosition() : null;
@@ -1066,6 +1225,7 @@
     preserveReadingPosition(readingPosition);
   }
   function showRaw(p) {
+    removeMasks();
     const source = p.area;
     const text = doc.createElement('div'); text.className = 'tsd-raw'; text.textContent = p.text;
     const typography = host.getComputedStyle(source);
@@ -1225,6 +1385,7 @@
   function update() {
     frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; if (disposed) return;
     try {
+      if (inlineEdit) { layoutOverlays(); toolbar.hidden = floating.hidden = true; return; }
       trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled; pencil.hidden = !config.editEnabled;
       eye.hidden = config.persistentEye;
       if (floating.parentElement?.classList.contains('captured-balls-container')) {
@@ -1250,9 +1411,17 @@
         if (panelMode === 'replace' && !busy) avoidanceTimer = host.setTimeout(schedule, 350);
         return;
       }
-      picked = readSelection();
+      const maskSelection = readMaskSelection();
+      picked = selectionDocument === doc ? readSelection() || maskSelection : maskSelection;
+      const maskOnly = !!picked?.maskOnly;
+      eye.hidden = config.persistentEye || maskOnly;
+      trash.hidden = !config.deleteEnabled || maskOnly;
+      replace.hidden = !config.replaceEnabled || maskOnly;
+      pencil.hidden = !config.editEnabled || maskOnly;
+      maskButton.hidden = !maskSelection;
+      clearMasksButton.hidden = !masks.size;
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
-      toolbar.hidden = !picked || (eye.hidden && trash.hidden && replace.hidden && pencil.hidden);
+      toolbar.hidden = !picked;
       const s = host.getSelection();
       const hasSelection = s && !s.isCollapsed && s.rangeCount > 0;
       const target = config.persistentEye ? visibleFloor() : null;
@@ -1260,10 +1429,11 @@
       if (!floating.hidden) setEyeState(floating, !!raw, true);
       if (picked) {
         const isRaw = rawViews.get(picked.id)?.preview === picked.area;
-        setEyeState(eye, isRaw);
+        if (!maskOnly) setEyeState(eye, isRaw);
         const tail = picked.range.cloneRange(); tail.collapse(false);
         let rect = tail.getBoundingClientRect();
         if (!rect.height) { const rects = picked.range.getClientRects(); rect = rects[rects.length - 1]; }
+        if (rect && picked.owner && picked.owner !== doc) rect = hostRect(rect, picked.owner);
         if (!rect) { hiddenReason = '选区没有坐标'; toolbar.hidden = true; }
         const v = viewport();
         if (rect && (rect.bottom < v.top || rect.top > v.top + v.height)) { hiddenReason = '选区末尾在屏幕外'; toolbar.hidden = true; }
@@ -1292,6 +1462,7 @@
     const edit = inlineEdit;
     if (!edit) return;
     inlineEdit = null;
+    edit.releasePosition();
     host.clearTimeout(inlineVisibilityTimer); inlineVisibilityTimer = 0; inlineSettleUntil = 0;
     edit.container.replaceChildren(...edit.original);
     inlineActions.hidden = inlineFrame.hidden = true;
@@ -1320,7 +1491,7 @@
     input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
     input.textContent = p.selected;
     range.insertNode(input);
-    inlineEdit = { p, container, original, input };
+    inlineEdit = { p, container, original, input, manualScroll: false, releasePosition: beginInlinePosition(input) };
     inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
     input.focus({ preventScroll: true });
     const selection = host.getSelection(), caret = doc.createRange();
@@ -1350,6 +1521,7 @@
     finally { busy = false; schedule(); }
   });
   listen(eye, 'click', () => {
+    removeMasks();
     const p = captureSelection();
     if (!p || blocked() || !sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return; }
     if (rawViews.get(p.id)?.preview === p.area) { restoreRaw(p.id, true); schedule(); return; }
@@ -1378,6 +1550,7 @@
     const p = captureEditableSelection();
     if (!p) return;
     pending = p; preview.textContent = p.text.slice(p.start, p.end);
+    if (!config.deleteConfirm) { commitDelete(); return; }
     overlay.hidden = false; toolbar.hidden = floating.hidden = true;
     layoutOverlays();
     // Focus only a button, never an input, so the keyboard stays closed.
@@ -1406,7 +1579,7 @@
     if (e.key === 'Escape') { e.preventDefault(); closeConfirm(); }
     if (e.key === 'Tab') { e.preventDefault(); (doc.activeElement === cancel ? accept : cancel).focus(); }
   });
-  listen(accept, 'click', async () => {
+  async function commitDelete() {
     const p = pending;
     if (!p || busy) return;
     if (blocked() || !sameSnapshot(p, snapshot(p.id))) { closeConfirm(); notify('消息或聊天已变化，已取消删除，请重新选择。'); return; }
@@ -1420,7 +1593,8 @@
       await saveEditedMessage(p, next);
     } catch (e) { console.error('[Selection Delete]', e); notify('删除或保存失败，请核对消息并刷新后再试。'); }
     finally { busy = false; pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule(); }
-  });
+  }
+  listen(accept, 'click', commitDelete);
   listen(floating, 'pointerdown', e => {
     if (floatingManagedExternally()) { suppressClick = false; return; }
     if (e.button !== 0) return;
@@ -1440,6 +1614,7 @@
   listen(floating, 'click', () => {
     if (suppressClick) { suppressClick = false; return; }
     if (blocked() || pending || panelMode) return;
+    removeMasks();
     if (!config.persistentEye) { restoreRaw(undefined, true); schedule(); return; }
     if (raw) { restoreRaw(undefined, true); schedule(); return; }
     const target = visibleFloor();
@@ -1452,7 +1627,7 @@
     preserveReadingPosition(readingPosition);
     schedule();
   });
-  listen(doc, 'selectionchange', () => { protectEndpoints(); schedule(); });
+  listen(doc, 'selectionchange', () => { selectionDocument = doc; protectEndpoints(); schedule(); });
   listen(doc, 'scroll', () => { endpointScrollAt = Date.now(); schedule(); }, { capture: true, passive: true });
   listen(doc, 'scroll', () => {
     if (inlineEdit && Date.now() < inlineSettleUntil && !inlineVisibilityTimer) checkInlineViewport();
@@ -1482,6 +1657,8 @@
   for (const name of ['CHAT_CHANGED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_EDITED', 'MESSAGE_UPDATED']) onEvent(name, reset);
   function cleanup() {
     if (disposed) return;
+    removeMasks(); host.clearInterval(frameScanTimer);
+    for (const release of frameDocuments.values()) release(); frameDocuments.clear();
     cancelInlineEdit();
     disposed = true; restoreRaw(); off.forEach(fn => { try { fn(); } catch {} }); nodes.forEach(el => el.remove());
     host.cancelAnimationFrame(frame); host.clearTimeout(noticeTimer); host.clearTimeout(avoidanceTimer);
