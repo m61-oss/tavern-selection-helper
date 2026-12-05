@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.2 | by M61
+/* 选中文字助手 v1.1.24-dev.3 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -263,6 +263,7 @@
   } catch (e) { console.warn('[Selection Helper] Settings read failed', e); }
   config = config && typeof config === 'object' ? config : {};
   config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
+    maskStrength: Number.isFinite(config.maskStrength) ? Math.round(Math.max(0, Math.min(100, config.maskStrength))) : 65,
     groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
       id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
     })) : [] };
@@ -456,6 +457,10 @@
     #tsd-toggles input:checked+.tsd-switch{background:var(--tsd-text);border-color:var(--tsd-text)}
     #tsd-toggles input:checked+.tsd-switch::before{left:19px;opacity:1;background:var(--SmartThemeBlurTintColor,#252525)}
     #tsd-toggles input:focus-visible+.tsd-switch{outline:2px solid var(--tsd-text);outline-offset:3px}
+    #tsd-mask-options{margin:0 0 12px;padding:8px 2px 12px;border-bottom:1px solid var(--tsd-line)}
+    #tsd-mask-options label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 8px;font-size:14px}
+    #tsd-mask-strength-value{font-variant-numeric:tabular-nums;min-width:4ch;text-align:right}
+    #tsd-mask-strength{display:block;position:static;transform:none;opacity:1;width:100%;height:28px;margin:0;accent-color:var(--SmartThemeQuoteColor,#80bfa5);cursor:pointer}
     #tsd-panel.tsd-picker #tsd-phrases-heading{display:none}
     #tsd-group-tabs{gap:4px}
     #tsd-group-tabs button{border:0;border-radius:99px;padding:6px 12px}
@@ -534,6 +539,12 @@
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
+  const maskOptions = make('div', 'tsd-mask-options', panelScroll);
+  const maskLabel = make('label', '', maskOptions); maskLabel.htmlFor = 'tsd-mask-strength';
+  make('span', '', maskLabel).textContent = '打码模糊程度';
+  const maskStrengthValue = make('output', 'tsd-mask-strength-value', maskLabel); maskStrengthValue.htmlFor = 'tsd-mask-strength';
+  const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
+  maskStrength.type = 'range'; maskStrength.min = '0'; maskStrength.max = '100'; maskStrength.step = '1';
   const clearMasksSetting = iconButton('tsd-settings-clear-masks', '清除全部打码', 'fa-broom', panelScroll);
   clearMasksSetting.append(doc.createTextNode(' 清除全部打码'));
   make('h4', 'tsd-phrases-heading', panelScroll).textContent = '快捷语';
@@ -560,6 +571,9 @@
     const managing = panelMode === 'settings';
     panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
     toggles.hidden = !managing || !!editorState;
+    maskOptions.hidden = !managing || !!editorState;
+    maskStrength.value = String(config.maskStrength); maskStrengthValue.textContent = `${config.maskStrength}%`;
+    maskStrength.setAttribute('aria-valuetext', `${config.maskStrength}%`);
     clearMasksSetting.hidden = !managing || !!editorState;
     clearMasksSetting.disabled = !masks.size;
     panelTools.hidden = groupActions.hidden = phraseList.hidden = !!editorState;
@@ -619,6 +633,13 @@
   }
   listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
   listen(deleteConfirmToggle, 'change', () => { config.deleteConfirm = deleteConfirmToggle.checked; saveConfig(); });
+  listen(maskStrength, 'input', () => {
+    config.maskStrength = Number(maskStrength.value);
+    maskStrengthValue.textContent = `${config.maskStrength}%`;
+    maskStrength.setAttribute('aria-valuetext', `${config.maskStrength}%`);
+    for (const span of masks.keys()) applyMaskStrength(span);
+    saveConfig();
+  });
   listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
   listen(inlineEditToggle, 'change', () => { config.editEnabled = inlineEditToggle.checked; saveConfig(); schedule(); });
   listen(persistentEyeToggle, 'change', () => {
@@ -1035,6 +1056,11 @@
   let selectionDocument = doc;
   const maskCSS = `.tsd-mask{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:0 0 .32em var(--tsd-mask-ink),0 0 .48em var(--tsd-mask-ink)!important;border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer}`;
   style.textContent += maskCSS;
+  function applyMaskStrength(span) {
+    const color = span.style.getPropertyValue('--tsd-mask-ink');
+    const radius = config.maskStrength / 100 * .8;
+    span.style.setProperty('text-shadow', `0 0 ${radius}em ${color}, 0 0 ${radius * 1.3}em ${color}`, 'important');
+  }
   function removeMasks(group) {
     // Moving text out of a wrapper can collapse a live Range; restore its endpoints.
     const selections = new Map();
@@ -1151,7 +1177,7 @@
       // Theme rules can disable all text shadows; retain the mask's visible ink.
       span.style.setProperty('color', 'transparent', 'important');
       span.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
-      span.style.setProperty('text-shadow', `0 0 .22em ${color}, 0 0 .32em ${color}`, 'important');
+      applyMaskStrength(span);
       text.replaceWith(span); span.append(text); masks.set(span, group);
     }
     owner.getSelection()?.removeAllRanges(); clearSelection(); schedule();
