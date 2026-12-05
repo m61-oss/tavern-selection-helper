@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.22-dev.9 | by M61
+/* 选中文字助手 v1.1.22-dev.10 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -42,11 +42,49 @@
     const result = locateContext(raw, display, from - left.a, to - left.a, previewOnly);
     return result ? { start: left.at + result.start, end: left.at + result.end } : null;
   }
-  function locateContext(source, shown, from, to, previewOnly = false) {
+  function locateContext(source, shown, from, to, previewOnly = false, alignmentOnly = false) {
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > shown.length || from >= to) return null;
     if (source === shown) return { start: from, end: to };
+    if (!previewOnly && !alignmentOnly) {
+      const selected = shown.slice(from, to), candidates = [];
+      for (let at = source.indexOf(selected); at >= 0; at = source.indexOf(selected, at + 1)) candidates.push(at);
+      function result(at) {
+        try { deleteSlice(source, at, at + selected.length); return { start: at, end: at + selected.length }; }
+        catch { return null; }
+      }
+      if (candidates.length === 1) return result(candidates[0]);
+      if (!candidates.length) return null;
+      // Start inside the selected paragraphs; only widen when duplicates remain.
+      const paragraphStart = from ? shown.lastIndexOf('\n', from - 1) + 1 : 0;
+      const nextBreak = shown.indexOf('\n', to);
+      const paragraphEnd = nextBreak < 0 ? shown.length : nextBreak;
+      for (const [leftLimit, rightLimit] of [[paragraphStart, paragraphEnd], [0, shown.length]]) {
+        const maximum = Math.max(from - leftLimit, rightLimit - to);
+        for (let radius = 1; radius <= maximum; radius *= 2) {
+          const size = Math.min(radius * 2 - 1, maximum);
+          const left = shown.slice(Math.max(leftLimit, from - size), from);
+          const right = shown.slice(to, Math.min(rightLimit, to + size));
+          const matches = candidates.filter(at => source.slice(Math.max(0, at - left.length), at) === left &&
+            source.slice(at + selected.length, at + selected.length + right.length) === right);
+          if (matches.length === 1) return result(matches[0]);
+          // Either side can identify the occurrence when the other abuts hidden markup.
+          const oneSided = new Set();
+          for (const side of ['left', 'right']) {
+            if (!(side === 'left' ? left : right)) continue;
+            const found = candidates.filter(at => side === 'left'
+              ? source.slice(Math.max(0, at - left.length), at) === left
+              : source.slice(at + selected.length, at + selected.length + right.length) === right);
+            if (found.length === 1) oneSided.add(found[0]);
+          }
+          if (oneSided.size === 1) return result([...oneSided][0]);
+          if (oneSided.size > 1) return null;
+        }
+      }
+      const aligned = locateContext(source, shown, from, to, false, true);
+      return aligned && source.slice(aligned.start, aligned.end) === selected ? aligned : null;
+    }
     // Whole-body equality after simple outer tags avoids quadratic alignment
-    // for long messages. Never locate a selected substring alone.
+    // for long messages when restoring the selection in raw preview.
     const leading = source.match(/^(?:\s*<\/?[A-Za-z][\w:-]*>\s*)+/)?.[0].length || 0;
     const trailing = source.slice(leading).match(/(?:\s*<\/?[A-Za-z][\w:-]*>\s*)+\s*$/)?.[0].length || 0;
     const body = source.slice(leading, source.length - trailing);
@@ -142,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.22-dev.9', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.22-dev.10', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -791,7 +829,7 @@
   let mappingReason = '';
   function locateSource(area, range, text) {
     mappingReason = '';
-    return locateStructured(area, range, text) || locateRenderedContext(area, range, text);
+    return area.classList.contains('tsd-raw') ? locateStructured(area, range, text) : locateRenderedContext(area, range, text);
   }
   function locateRenderedContext(area, range, text, previewOnly = false) {
     if (!area.contains(range.startContainer) || !area.contains(range.endContainer) || area.classList.contains('tsd-raw')) return null;
