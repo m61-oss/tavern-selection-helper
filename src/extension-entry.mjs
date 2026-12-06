@@ -13,15 +13,21 @@ runSelectionHelper({
     fetch: (...args) => window.fetch(...args),
   }),
   registerSettings(open) {
-    const button = document.createElement('button');
-    button.type = 'button';
+    const button = document.createElement('div');
+    button.setAttribute('role', 'button');
+    button.tabIndex = 0;
     button.className = 'qr--button menu_button interactable';
     button.id = 'm61-selection-helper-settings';
     button.textContent = '选中文字助手设置';
     button.addEventListener('pointerdown', event => event.preventDefault());
     button.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); open(); });
+    button.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); button.click(); }
+    });
     const group = document.createElement('div');
-    group.className = 'qr--buttons flex-container flexGap5';
+    group.className = 'qr--buttons flex gap-[5px]';
+    group.style.display = 'flex';
+    group.style.gap = '5px';
     group.id = 'm61-selection-helper-qr';
     let fallback = null;
     const mount = () => {
@@ -36,14 +42,16 @@ runSelectionHelper({
         form.prepend(fallback); bar = fallback;
       }
       const combined = context().extensionSettings?.quickReplyV2?.isCombined;
-      const holder = combined && [...bar.children].find(row => row !== group && row.classList.contains('qr--buttons'));
-      if (holder) {
-        if (button.parentNode !== holder) holder.append(button);
-        group.remove();
-      } else {
-        if (button.parentNode !== group) group.append(button);
-        if (group.parentNode !== bar) bar.append(group);
+      let holder = bar;
+      if (combined) {
+        holder = [...bar.children].find(row => row !== group && row.classList.contains('qr--buttons'));
+        if (!holder) {
+          holder = document.createElement('div'); holder.className = 'qr--buttons';
+          bar.append(holder);
+        }
       }
+      if (button.parentNode !== group) group.append(button);
+      if (group.parentNode !== holder) holder.append(group);
       if (fallback && fallback !== bar && !fallback.children.length) fallback.remove();
     };
     const observer = new MutationObserver(mount);
