@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.25 | by M61
+/* 选中文字助手 v1.1.24-dev.26 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.25', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.26', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -769,7 +769,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   /* RELEASE_NOTES_START */
-  const releases = [["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
+  const releases = [["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
   [
     "v1.1.24-dev.24",
     [
@@ -1081,7 +1081,7 @@
     const pos = editPosition;
     if (!pos) return;
     editPosition = null;
-    pos.events.abort(); host.clearTimeout(pos.timer);
+    pos.events.abort(); host.clearTimeout(pos.timer); host.clearTimeout(pos.settleTimer);
     for (const { parent, property, value, priority } of pos.styles) {
       if (value) parent.style.setProperty(property, value, priority); else parent.style.removeProperty(property);
     }
@@ -1129,11 +1129,19 @@
     const rememberTarget = () => {
       if (inlineEdit) pos.target = inlineEdit.input.getBoundingClientRect().bottom - viewport().top;
     };
+    const settle = () => {
+      host.clearTimeout(pos.settleTimer);
+      pos.settleTimer = host.setTimeout(() => {
+        if (editPosition !== pos || pos.closing) return;
+        rememberTarget(); pos.free = false; pos.userScrollPending = false;
+      }, 180);
+    };
     const free = event => {
       if (pos.closing) releaseEditPosition();
       else {
         rememberTarget(); pos.free = true;
         pos.userScrollPending = event.type === 'touchmove' || event.type === 'wheel';
+        settle();
       }
     };
     chat.addEventListener('touchmove', free, opts);
@@ -1186,7 +1194,7 @@
         // Keyboard transitions must preserve the latest user-chosen position too.
         pos.free = false; pos.userScrollPending = false;
       } else if (pos.free && pos.userScrollPending && !pos.closing) {
-        rememberTarget(); pos.userScrollPending = false;
+        rememberTarget(); pos.userScrollPending = false; settle();
       }
       pos.align(); schedule();
       if (editPosition === pos && pos.closing && !pos.saving) {
