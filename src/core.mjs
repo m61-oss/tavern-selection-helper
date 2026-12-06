@@ -177,7 +177,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -819,6 +819,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.3.1", [
+      "修复脚本修改开场白后，保存角色资料时可能恢复旧开场白的问题。"
+    ]],
   [
     "v1.2.2",
     [
@@ -1785,6 +1788,8 @@ export function runSelectionHelper(environment) {
     const readingPosition = keepRaw ? captureReadingPosition() : null;
     restoreRaw(p.id); clearSelection();
     try {
+      const metadata = context().chatMetadata;
+      if (metadata) metadata.tainted = true;
       await setMessages([{ message_id: p.id, message: next }], { refresh: 'affected' });
     } finally {
       const current = keepRaw ? snapshot(p.id) : null;

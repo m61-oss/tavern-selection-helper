@@ -45,8 +45,11 @@ const server = http.createServer((req, res) => {
           editEnabled: true, persistentEye: false,
           groups: [{ id: 'm61-default', name: '保留分组', phrases: [{ id: 'p', text: '保留短语' }] }] } };
         window.persistedSettings = settings;
-        SillyTavern.getContext = () => ({ ...original(), extensionSettings: settings,
-          saveSettingsDebounced: () => {}, saveChat: async () => { saves++; },
+        window.fixtureChatMetadata = {};
+        SillyTavern.getContext = () => ({ ...original(), extensionSettings: settings, chatMetadata: fixtureChatMetadata,
+          saveSettingsDebounced: () => {}, saveChat: async () => {
+            assertChatMarked(); saves++;
+          },
           getRequestHeaders: () => ({ 'X-CSRF-Token': 'fixture-token' }),
           updateMessageBlock: id => render(id),
           eventSource: { ...original().eventSource, emit: async (e, ...args) => window.emit(e, ...args) },
@@ -108,6 +111,15 @@ const server = http.createServer((req, res) => {
         assert.equal(await page.locator('#tsd-update-check').isDisabled(), true);
       }
       await page.locator('#tsd-panel-close').click();
+      await page.evaluate(() => {
+        window.assertChatMarked = () => {
+          if (fixtureChatMetadata.tainted !== true) throw new Error('chat must be marked before saving');
+        };
+        const saveMessages = window.TavernHelper?.setChatMessages || window.setChatMessages;
+        const guardedSave = async (...args) => { assertChatMarked(); return saveMessages(...args); };
+        if (window.TavernHelper) window.TavernHelper.setChatMessages = guardedSave;
+        if (window.setChatMessages) window.setChatMessages = guardedSave;
+      });
       await page.locator('.mes[mesid="2"] .mes_text').scrollIntoViewIfNeeded();
       await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
       await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
@@ -115,6 +127,7 @@ const server = http.createServer((req, res) => {
       await page.locator('#tsd-accept').click();
       await page.waitForFunction(() => messages[2].mes === ' beta gamma');
       assert.equal(await page.evaluate(() => saves), 1);
+      assert.equal(await page.evaluate(() => fixtureChatMetadata.tainted), true, 'message edits must mark the chat before saving');
       assert.equal(await page.locator('.mes[mesid="2"] .mes_text').textContent(), ' beta gamma');
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
