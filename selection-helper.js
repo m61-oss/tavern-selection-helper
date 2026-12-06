@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.17 | by M61
+/* 选中文字助手 v1.1.24-dev.18 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.17', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.18', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -857,7 +857,21 @@
       } catch (error) { console.warn('[Selection Helper] Keyboard overlay unavailable', error); }
     }
     const opts = { passive: true, signal: pos.events.signal };
-    const free = () => { if (pos.closing) releaseEditPosition(); else pos.free = true; };
+    const geometry = () => {
+      const v = viewport(), key = pos.keyboard?.boundingRect;
+      return `${v.top},${v.height},${v.width},${key?.top || 0},${key?.height || 0}`;
+    };
+    pos.geometry = geometry();
+    const rememberTarget = () => {
+      if (inlineEdit) pos.target = inlineEdit.input.getBoundingClientRect().bottom - viewport().top;
+    };
+    const free = event => {
+      if (pos.closing) releaseEditPosition();
+      else {
+        rememberTarget(); pos.free = true;
+        pos.userScrollPending = event.type === 'touchmove' || event.type === 'wheel';
+      }
+    };
     chat.addEventListener('touchmove', free, opts);
     chat.addEventListener('wheel', free, opts);
     chat.addEventListener('beforeinput', free, opts);
@@ -902,6 +916,14 @@
       } finally { pos.aligning = false; }
     };
     pos.changed = () => {
+      const currentGeometry = geometry();
+      if (currentGeometry !== pos.geometry) {
+        pos.geometry = currentGeometry;
+        // Keyboard transitions must preserve the latest user-chosen position too.
+        pos.free = false; pos.userScrollPending = false;
+      } else if (pos.free && pos.userScrollPending && !pos.closing) {
+        rememberTarget(); pos.userScrollPending = false;
+      }
       pos.align(); schedule();
       if (editPosition === pos && pos.closing && !pos.saving) {
         host.clearTimeout(pos.timer);
