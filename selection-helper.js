@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.20 | by M61
+/* 选中文字助手 v1.1.24-dev.21 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.20', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.21', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -397,6 +397,10 @@
     #tsd-changelog h4{margin:0 0 8px;font-size:14px;font-weight:600}
     #tsd-changelog ul{margin:0;padding-left:20px;line-height:1.7}
     #tsd-changelog li+li{margin-top:6px}
+    #tsd-update-overview{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+    #tsd-update-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+    #tsd-update-actions button{padding:6px 12px;min-height:32px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:6px;background:var(--tsd-veil,rgba(127,127,127,.08));color:inherit;font-size:13px;cursor:pointer}
+    #tsd-update-actions button:disabled{opacity:.45;cursor:default}
     #tsd-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
     #tsd-panel button:focus-visible,#tsd-panel input:focus-visible,#tsd-panel textarea:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
     #tsd-panel button:disabled{opacity:.45;cursor:default}
@@ -642,10 +646,74 @@
     for (const button of maskStyleRow.children) button.setAttribute('aria-pressed', String(button.dataset.style === entry.id));
   }
   listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); renderMaskLayers(); });
-  const settingsContent = make('div', 'tsd-settings-content');
+  const settingsContent = doc.createElement('div'); settingsContent.id = 'tsd-settings-content';
   settingsContent.append(...panelScroll.childNodes); panelScroll.append(settingsContent);
   const changelog = make('div', 'tsd-changelog', panelScroll); changelog.hidden = true;
+  const updateOverview = make('section', 'tsd-update-overview', changelog);
+  make('div', '', updateOverview).textContent = `当前版本：v${stopStartup.status.version}`;
+  const latestLabel = make('div', 'tsd-update-latest', updateOverview); latestLabel.textContent = '最新版本：尚未检查';
+  const updateStatus = make('p', 'tsd-update-status', updateOverview); updateStatus.setAttribute('role', 'status');
+  const updateActions = make('div', 'tsd-update-actions', updateOverview);
+  const checkUpdate = make('button', 'tsd-update-check', updateActions); checkUpdate.type = 'button'; checkUpdate.textContent = '检查更新';
+  const installUpdate = make('button', 'tsd-update-install', updateActions); installUpdate.type = 'button'; installUpdate.textContent = '手动更新'; installUpdate.disabled = true;
+  const updateTarget = window.__m61SelectionLoaderTarget || (stopStartup.status.version.includes('-dev.') ? 'dev' : 'main');
+  make('p', '', updateOverview).textContent = `更新目标：${updateTarget}。更新保留设置和快捷语。`;
+  let updateCandidate = null, updateBusy = false;
+  async function updateRequest(url, json = false) {
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await (json ? response.json() : response.text());
+    } finally { clearTimeout(timer); }
+  }
+  async function findUpdate() {
+    const repository = 'm61-oss/tavern-selection-helper';
+    const commit = await updateRequest(`https://api.github.com/repos/${repository}/commits/${encodeURIComponent(updateTarget)}?ts=${Date.now()}`, true);
+    if (!/^[a-f0-9]{40}$/.test(commit.sha)) throw new Error('提交编号无效');
+    let lastError;
+    for (const base of [`https://cdn.jsdelivr.net/gh/${repository}@${commit.sha}`, `https://raw.githubusercontent.com/${repository}/${commit.sha}`, `https://fastly.jsdelivr.net/gh/${repository}@${commit.sha}`]) {
+      try {
+        const source = await updateRequest(`${base}/selection-helper.js`);
+        const version = source.match(/^\/\* 选中文字助手 v([\w.+-]+) \| by M61/)?.[1];
+        if (!version) throw new Error('下载内容不是有效脚本');
+        return { version, source, sha: commit.sha };
+      } catch (error) { lastError = error; }
+    }
+    throw lastError;
+  }
+  function setUpdateBusy(value) {
+    updateBusy = value; checkUpdate.disabled = value;
+    installUpdate.disabled = value || !updateCandidate || updateCandidate.version === stopStartup.status.version;
+  }
+  listen(checkUpdate, 'click', async () => {
+    if (updateBusy) return;
+    updateCandidate = null; setUpdateBusy(true); updateStatus.textContent = '正在检查更新…';
+    latestLabel.textContent = '最新版本：检查中';
+    try {
+      updateCandidate = await findUpdate();
+      latestLabel.textContent = `最新版本：v${updateCandidate.version}`;
+      updateStatus.textContent = updateCandidate.version === stopStartup.status.version ? '当前已是所选目标版本。' : '发现可用版本，点击手动更新即可应用。';
+    } catch (error) {
+      latestLabel.textContent = '最新版本：无法获取';
+      updateStatus.textContent = `检查失败：${error.message || error}。当前脚本仍可使用，请稍后重试。`;
+    } finally { setUpdateBusy(false); }
+  });
+  listen(installUpdate, 'click', async () => {
+    if (updateBusy || !updateCandidate) return;
+    setUpdateBusy(true); updateStatus.textContent = '正在应用更新…';
+    const candidate = updateCandidate;
+    const url = URL.createObjectURL(new Blob([candidate.source], { type: 'text/javascript' }));
+    try {
+      await import(url);
+      try { localStorage.setItem(`m61-selection-loader:m61-oss/tavern-selection-helper:${updateTarget}`, JSON.stringify({ ...candidate, version: updateTarget })); } catch {}
+      host.toastr?.success?.(`选中文字助手已更新至 v${candidate.version}。完整 JSON 用户下次启动仍使用导入文件；链接版下次启动继续跟随所选目标。`);
+    } catch (error) {
+      updateStatus.textContent = `应用失败：${error.message || error}。请重新启用脚本恢复。`;
+    } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
+  });
   const releases = [
+    ['v1.1.24-dev.21', ['修复自动挂载修复将设置正文移出面板的问题，恢复功能开关、打码设置和快捷语。', '更新页补齐当前版本、最新版本、检查更新和手动更新；网络失败时可重试。']],
     ['v1.1.24-dev.20', ['点击设置标题旁的版本号可查看更新公告，支持返回设置。']],
     ['v1.1.24-dev.19', ['设置标题旁增加当前实际运行版本号胶囊。']],
     ['v1.1.24-dev.18', ['修复编辑时先收起输入法造成的定位跳动，保持编辑状态及最近手动滚动的位置。']],
