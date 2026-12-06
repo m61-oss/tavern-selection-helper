@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.29 | by M61
+/* 选中文字助手 v1.1.24-dev.30 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.29', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.30', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -432,13 +432,14 @@
     #tsd-panel-title-copy{display:inline}
     #tsd-panel button#tsd-panel-version{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px;padding:1px 6px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:999px;background:transparent;color:color-mix(in srgb,currentColor 72%,transparent);font-size:10px;font-weight:500;line-height:1.4;white-space:nowrap}
     #tsd-panel-version.tsd-update-available::after{content:'\\2191';margin-left:4px;font-size:11px;line-height:1;pointer-events:none}
-    #tsd-changelog section{padding:16px 0;border-bottom:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777))}
+    #tsd-changelog section{padding:10px 0;border-bottom:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777))}
     #tsd-changelog section:last-child{border-bottom:0}
-    #tsd-changelog h4{margin:0 0 8px;font-size:14px;font-weight:600}
-    #tsd-changelog ul{margin:0;padding-left:20px;line-height:1.7}
-    #tsd-changelog li+li{margin-top:6px}
-    #tsd-update-overview{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
-    #tsd-update-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+    #tsd-changelog h4{margin:0 0 6px;font-size:14px;font-weight:600}
+    #tsd-changelog ul{margin:0;padding-left:20px;line-height:1.6}
+    #tsd-changelog li+li{margin-top:4px}
+    #tsd-update-overview{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+    #tsd-release-notes-status{margin:8px 0;font-size:12px;line-height:1.5}
+    #tsd-update-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
     #tsd-update-actions button{padding:6px 12px;min-height:32px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:6px;background:var(--tsd-veil,rgba(127,127,127,.08));color:inherit;font-size:13px;cursor:pointer}
     #tsd-update-actions button:disabled{opacity:.45;cursor:default}
     #tsd-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
@@ -771,7 +772,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   /* RELEASE_NOTES_START */
-  const releases = [["v1.1.24-dev.29",["预览改为同一段文字中部分打码、部分保持原样，方便对比。","收窄设置面板并缩短开关行高、样式间距及预览留白。"]],["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
+  const releases = [["v1.1.24-dev.30",["收紧更新公告面板的高度、条目间距和说明留白，历史公告保持内部滚动。"]],["v1.1.24-dev.29",["预览改为同一段文字中部分打码、部分保持原样，方便对比。","收窄设置面板并缩短开关行高、样式间距及预览留白。"]],["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
   [
     "v1.1.24-dev.24",
     [
@@ -1285,7 +1286,7 @@
       }
     } else {
       position(panel, { x: v.left, y: v.top }); panel.style.width = `${v.width}px`; panel.style.height = `${v.height}px`;
-      panelDialog.style.maxHeight = '100%';
+      panelDialog.style.maxHeight = showingChangelog ? 'min(560px, 100%)' : '100%';
     }
     if (!notice.hidden) {
       const css = host.getComputedStyle(overlay);
