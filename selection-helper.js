@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.26 | by M61
+/* 选中文字助手 v1.1.24-dev.27 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.26', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.27', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -769,7 +769,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   /* RELEASE_NOTES_START */
-  const releases = [["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
+  const releases = [["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
   [
     "v1.1.24-dev.24",
     [
@@ -867,7 +867,7 @@
   const releaseNotesList = make('div', 'tsd-release-notes-list', changelog);
   function renderReleaseNotes(entries, remote = true) {
     releaseNotesList.replaceChildren();
-    if (remote) releaseNotesStatus.textContent = '所选目标版本的更新公告（无需先更新）。';
+    if (remote) releaseNotesStatus.textContent = `${updateTarget} · ${updateCandidate?.version || ''} 更新公告（无需先更新）。`;
     for (const [version, notes] of entries) {
       const section = make('section', '', releaseNotesList);
       make('h4', '', section).textContent = version;
@@ -881,6 +881,7 @@
   listen(panelVersion, 'click', () => {
     settingsScrollTop = panelScroll.scrollTop; showingChangelog = true; renderPanel();
     panelScroll.scrollTop = 0; panelBack.focus({ preventScroll: true });
+    void checkUpdates(true);
   });
   listen(panelBack, 'click', () => {
     showingChangelog = false; renderPanel(); panelScroll.scrollTop = settingsScrollTop;
