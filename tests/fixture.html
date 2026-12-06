@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Selection deletion test fixture</title>
+<style>
+:root{--SmartThemeBodyColor:#e8e8e8;--SmartThemeBlurTintColor:#242424;--SmartThemeBorderColor:#666}*{box-sizing:border-box}body{margin:0;background:#181818;color:#e8e8e8;font:17px/1.8 system-ui}main{max-width:760px;margin:auto;padding:24px 16px}.mes{padding:20px 0;border-bottom:1px solid #555}.name{font-weight:bold;color:#99d9bd;margin-bottom:8px}.mes_text{overflow-wrap:anywhere}.spacer{height:700px}button{font:inherit}p{margin:0}
+</style><main><h3>测试聊天 / Test Fixture</h3><div id="chat"></div><div class="spacer"></div></main>
+<script>
+window.messages=[{mes:'你好，你好！今天的天气很好。',swipe_id:0},{mes:'这是一段 **加粗文字**，以及原始标签 <tag>内容</tag>。\n第二行保留换行。',swipe_id:0},{mes:'alpha beta gamma',swipe_id:0}];
+window.chatKey='fixture';window.saves=0;window.listeners={};
+function render(id){const row=document.querySelector('.mes[mesid="'+id+'"]');row.querySelector('.mes_text').textContent=messages[id].mes;if(id===1)row.querySelector('.mes_text').innerHTML='<p>这是一段 <strong>加粗文字</strong>，以及原始标签 内容。</p><p>第二行保留换行。</p>';}
+messages.forEach((m,id)=>{const row=document.createElement('div');row.className='mes';row.setAttribute('mesid',id);row.innerHTML='<div class="name">角色 '+id+'</div><div class="mes_text"></div>';document.querySelector('#chat').append(row);render(id)});
+window.SillyTavern={getContext:()=>({chat:messages,getCurrentChatId:()=>chatKey,characterId:'fixture',groupId:null,streamingProcessor:null,eventTypes:{GENERATION_STARTED:'start',GENERATION_ENDED:'end',GENERATION_STOPPED:'stop',CHAT_CHANGED:'chat',MESSAGE_SWIPED:'swipe',MESSAGE_DELETED:'delete',MESSAGE_UPDATED:'update',MESSAGE_EDITED:'edit'},eventSource:{on:(e,f)=>(listeners[e]??=[]).push(f),removeListener:(e,f)=>listeners[e]=listeners[e].filter(x=>x!==f)}})};
+window.TavernHelper={getChatMessages:id=>messages[id]?[{message_id:id,message:messages[id].mes}]:[],setChatMessages:async changes=>{for(const c of changes){if('message'in c)messages[c.message_id].mes=c.message;render(c.message_id)}saves++}};
+window.emit=(e,...args)=>(listeners[e]||[]).forEach(f=>f(...args));
+window.selectText=(selector,start,end)=>{const el=document.querySelector(selector),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let node,at=0,a,b;while(node=walker.nextNode()){if(!a&&start<=at+node.length)a=[node,start-at];if(end<=at+node.length){b=[node,end-at];break}at+=node.length}const r=document.createRange();r.setStart(...a);r.setEnd(...b);const s=getSelection();s.removeAllRanges();s.addRange(r);document.dispatchEvent(new Event('selectionchange'));};
+</script></html>
