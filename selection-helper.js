@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.15 | by M61
+/* 选中文字助手 v1.1.24-dev.16 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.15', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.16', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1281,14 +1281,15 @@
       for (const line of lines) {
         if (entry.id !== 'frost') continue;
         const height = line.height * .8, y = line.center - height / 2;
+        const padding = line.height * .16, x = line.x - padding, stripWidth = line.right - line.x + padding * 2;
         const gradientId = `${id}-${lines.indexOf(line)}`;
         const gradient = create('linearGradient', { id: gradientId, x1: '0', y1: '0', x2: '0', y2: '1' }, defs);
         for (const [offset, opacity] of [[0,0],[.22,.04+s*.46],[.5,.06+s*.54],[.78,.04+s*.46],[1,0]]) {
           create('stop', { offset, 'stop-color': 'white', 'stop-opacity': opacity }, gradient);
         }
         const maskId = `${gradientId}-fade`;
-        const mask = create('mask', { id: maskId, maskUnits: 'userSpaceOnUse', x: line.x, y, width: line.right - line.x, height, 'mask-type': 'alpha' }, defs);
-        create('rect', { x: line.x, y, width: line.right - line.x, height, fill: `url(#${gradientId})` }, mask);
+        const mask = create('mask', { id: maskId, maskUnits: 'userSpaceOnUse', x, y, width: stripWidth, height, 'mask-type': 'alpha' }, defs);
+        create('rect', { x, y, width: stripWidth, height, fill: `url(#${gradientId})` }, mask);
         const colorsId = `${gradientId}-colors`;
         const colors = create('linearGradient', { id: colorsId, gradientUnits: 'userSpaceOnUse', x1: line.x, x2: line.right, y1: 0, y2: 0 }, defs);
         // Preserve each text run's color without splitting the continuous outer strip.
@@ -1305,7 +1306,7 @@
           create('stop', { offset: (left - line.x) / width, 'stop-color': run.ink }, colors);
           create('stop', { offset: Math.max(left - line.x, right - line.x) / width, 'stop-color': run.ink }, colors);
         }
-        create('rect', { 'data-mask-line': '', x: line.x, y, width: line.right - line.x, height, rx: 3, fill: `url(#${colorsId})`, mask: `url(#${maskId})` });
+        create('rect', { 'data-mask-line': '', x, y, width: stripWidth, height, rx: 3, fill: `url(#${colorsId})`, mask: `url(#${maskId})` });
       }
     }
   }
