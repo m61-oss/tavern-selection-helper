@@ -1,0 +1,97 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const source = path.join(__dirname, '../selection-helper.js');
+const core = fs.existsSync(source) ? require(source) : {};
+
+test('unique selection ignores changed surrounding paragraphs and adjacent tags', () => {
+  const raw = '<hidden>old heading</hidden>\n<content>我笑了。</content>\nold ending';
+  const shown = '全新的标题\n\n我笑了。\n\n全新的结尾';
+  const from = shown.indexOf('我');
+  assert.deepEqual(core.locateContext(raw, shown, from, from + 1), {start:raw.indexOf('我'),end:raw.indexOf('我')+1});
+});
+test('duplicate selection expands within its paragraph before unrelated context', () => {
+  const raw = '<a>左边我笑了。</a>\n<content>右边我哭了。</content>';
+  const shown = '不相关的改写\n\n右边我哭了。\n\n左边我笑了。';
+  const from = shown.indexOf('我');
+  assert.deepEqual(core.locateContext(raw, shown, from, from + 1), {start:raw.indexOf('我哭'),end:raw.indexOf('我哭')+1});
+});
+test('cross-paragraph selection requires an identical contiguous source slice', () => {
+  const selected = '我笑了。\n\n他转过身。';
+  const raw = '<content>' + selected + '</content>旧结尾';
+  assert.deepEqual(core.locateContext(raw, selected + '\n\n新结尾', 0, selected.length), {start:9,end:9+selected.length});
+  assert.equal(core.locateContext('我笑了。\n</content>\n<content>\n他转过身。', selected, 0, selected.length), null);
+});
+
+test('context alignment locates unchanged text beside hidden tags', () => {
+  assert.equal(typeof core.locateContext, 'function');
+  assert.deepEqual(core.locateContext('<content>\n我笑了。', '我笑了。', 0, 1), {start:10,end:11});
+  assert.equal(core.locateContext('我笑了。我笑了。','我笑了。',0,1),null);
+  assert.deepEqual(core.locateContext('她哭了。然后我笑了。','她哭了。然后我笑了。',7,8),{start:7,end:8});
+  assert.equal(core.locateContext('我笑了。','她笑了。',0,1),null);
+  assert.equal(core.locateContext('我<tag>笑了','我笑了',0,2),null);
+});
+test('context alignment keeps duplicates distinct and refuses uncertain ranges', () => {
+  assert.deepEqual(core.locateContext('<content>我哭了。我笑了。</content>', '我哭了。我笑了。',4,5),{start:13,end:14});
+  assert.equal(core.locateContext('abcabc','abc',0,3),null);
+  assert.equal(core.locateContext('aXb','ab',0,2),null);
+  assert.equal(core.locateContext('abc','axc',1,2),null);
+  assert.deepEqual(core.locateContext('a'.repeat(2000)+'b','a'.repeat(2000),0,1),{start:0,end:1});
+});
+test('long whole body maps at the selected occurrence inside simple outer tags', () => {
+  const body = '我笑了。'.repeat(650);
+  assert.deepEqual(core.locateContext('<content>'+body+'</content>',body+'\n\n',1200,1201),{start:1209,end:1210});
+  assert.equal(core.locateContext('<content>我笑了。我笑了。</content>','我笑了。\n\n',0,1),null);
+});
+
+test('uses exact offsets, not first occurrence of repeated text', () => {
+  assert.equal(typeof core.deleteSlice, 'function');
+  assert.equal(core.deleteSlice('你好，你好！', 3, 5), '你好，！');
+});
+test('preview positioning can select changed text without permitting deletion', () => {
+  assert.deepEqual(core.locateContext('我笑了。','她笑了。',0,1,true),{start:0,end:1});
+  assert.equal(core.locateContext('我笑了。','她笑了。',0,1),null);
+  assert.deepEqual(core.locateContext('<story>我哭了。我笑了。</story>','我哭了。我笑了。',4,5,true),{start:11,end:12});
+  assert.equal(core.locateContext('我笑了。我笑了。','我笑了。',0,1,true),null);
+});
+test('long messages locate local text without a whole-message matrix', () => {
+  const before = '背景。'.repeat(1200), after = '后文。'.repeat(1200);
+  const local = '窗外下着雨，小明说：我今天想出去走走。门口放着伞。';
+  const shown = before + local + after;
+  const raw = '<story class="body">' + before + local + after + '</story>';
+  const from = shown.indexOf('我今天');
+  assert.deepEqual(core.locateContext(raw, shown, from, from + 1), {start:from + 20,end:from + 21});
+  const changed = shown.replace('小明说', '小明轻声说');
+  const at = changed.indexOf('我今天');
+  assert.deepEqual(core.locateContext(raw, changed, at, at + 1), {start:from + 20,end:from + 21});
+  const replaced = changed.replace('我今天', '她今天');
+  assert.equal(core.locateContext(raw, replaced, at, at + 1), null);
+  assert.equal(core.locateContext(before + local + local + after, before + local + after, from, from + 1), null);
+});
+test('refuses transformed display text', () => {
+  assert.equal(typeof core.canMap, 'function');
+  assert.equal(core.canMap('**hello**', 'hello'), false);
+  assert.equal(core.canMap('a\nb', 'ab'), false);
+  assert.equal(core.canMap('你好，你好！', '你好，你好！'), true);
+});
+test('rejects collapsed, invalid and surrogate-splitting offsets', () => {
+  assert.equal(typeof core.deleteSlice, 'function');
+  for (const [a, b] of [[1, 1], [-1, 2], [0, 99], [0.5, 2], [2, 3]]) {
+    assert.throws(() => core.deleteSlice('a😀b', a, b));
+  }
+  assert.equal(core.deleteSlice('a😀b', 1, 3), 'ab');
+});
+test('guards chat, character, message identity, swipe, source and edit state', () => {
+  assert.equal(typeof core.sameSnapshot, 'function');
+  const a = { chat: 'a', character: 'x', group: null, id: 2, swipe: 0, text: 'hello', token: {}, editing: false };
+  assert.equal(core.sameSnapshot(a, { ...a }), true);
+  for (const patch of [{ chat: 'b' }, { character: 'y' }, { group: 'g' }, { id: 3 }, { swipe: 1 }, { text: 'changed' }, { token: {} }, { editing: true }]) {
+    assert.equal(core.sameSnapshot(a, { ...a, ...patch }), false);
+  }
+});
+test('keeps toolbar and floating eye within the visual viewport', () => {
+  assert.equal(typeof core.clampPoint, 'function');
+  assert.deepEqual(core.clampPoint(-20, 999, 90, 44, { left: 0, top: 0, width: 390, height: 650 }), { x: 8, y: 598 });
+  assert.deepEqual(core.clampPoint(999, -20, 44, 44, { left: 20, top: 30, width: 300, height: 500 }), { x: 268, y: 38 });
+});

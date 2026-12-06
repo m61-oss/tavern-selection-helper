@@ -1,0 +1,93 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const assert = require('node:assert/strict');
+let playwright;
+try { playwright = require('playwright'); }
+catch { playwright = require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRuntime.v26-1117-1425-0_26.1117.1425.0_x64__3k8sg7r9htsxt/dependencies/node/node_modules/playwright'); }
+const { chromium } = playwright;
+const root = path.resolve(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'selection-helper.js'), 'utf8');
+const fixture = fs.readFileSync(path.join(__dirname, 'fixture.html'), 'utf8');
+const server = http.createServer((req, res) => {
+  const name = req.url.split('?')[0];
+  if (name === '/') { res.setHeader('Content-Type', 'text/html'); return res.end(fixture); }
+  const file = path.join(root, name);
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
+  res.setHeader('Content-Type', 'text/javascript'); res.end(fs.readFileSync(file));
+});
+(async () => {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true, channel: 'msedge' });
+  try {
+    for (const order of ['script', 'injected', 'extension', 'script-extension', 'extension-script']) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+      const errors = [];
+      page.on('pageerror', e => { errors.push(e.message); console.error(order, e.message); });
+      await page.route('https://api.github.com/**', route => route.fulfill({ json: { sha: 'a'.repeat(40) } }));
+      await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: source }));
+      await page.goto(`http://127.0.0.1:${server.address().port}/`);
+      await page.evaluate((nativeOnly) => {
+        const original = SillyTavern.getContext;
+        const settings = { m61SelectionHelper: { deleteEnabled: true, replaceEnabled: true,
+          editEnabled: true, persistentEye: false,
+          groups: [{ id: 'm61-default', name: '保留分组', phrases: [{ id: 'p', text: '保留短语' }] }] } };
+        window.persistedSettings = settings;
+        SillyTavern.getContext = () => ({ ...original(), extensionSettings: settings,
+          saveSettingsDebounced: () => {}, saveChat: async () => { saves++; },
+          updateMessageBlock: id => render(id),
+          eventSource: { ...original().eventSource, emit: async (e, ...args) => window.emit(e, ...args) },
+        });
+        document.body.insertAdjacentHTML('beforeend', '<div id="extensions_settings2"></div><button id="extensions_details"></button>');
+        window.appendInexistentScriptButtons = () => {};
+        window.getButtonEvent = name => name;
+        window.eventOn = (_, fn) => { window.openSettings = fn; return { stop() {} }; };
+        if (nativeOnly) delete window.TavernHelper;
+      }, order === 'extension');
+      for (const kind of order.split('-')) {
+        if (kind === 'script') await page.addScriptTag({ content: source });
+        else if (kind === 'injected') {
+          await page.evaluate(() => { window.delayedHelper = window.TavernHelper; delete window.TavernHelper; });
+          await page.addScriptTag({ content: source });
+          assert.equal(await page.evaluate(() => __tavernSelectionDeleteV1.status.phase), 'waiting');
+          await page.evaluate(() => {
+            window.getChatMessages = delayedHelper.getChatMessages;
+            window.setChatMessages = delayedHelper.setChatMessages;
+          });
+        }
+        else await page.evaluate(() => import('/src/extension-entry.mjs'));
+      }
+      const expected = order.includes('extension') ? 'extension' : 'script';
+      await page.waitForFunction(() => window.__tavernSelectionDeleteV1?.status.phase === 'mounted');
+      assert.equal(await page.evaluate(() => __tavernSelectionDeleteV1.kind), expected);
+      assert.equal(await page.locator('#tsd-toolbar').count(), 1);
+      if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
+      else await page.evaluate(() => openSettings());
+      assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留分组'));
+      assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留短语'));
+      if (expected === 'extension') {
+        await page.evaluate(() => document.getElementById('extensions_details').onclick = () => { window.updateManagerOpened = true; });
+        await page.locator('#tsd-panel-version').click();
+        await page.locator('#tsd-update-install').click();
+        assert.equal(await page.evaluate(() => window.updateManagerOpened), true);
+        assert.equal(await page.locator('#tsd-panel').evaluate(el => el.hidden), true);
+        await page.locator('#m61-selection-helper-settings').click();
+      }
+      await page.locator('#tsd-panel-close').click();
+      await page.locator('.mes[mesid="2"] .mes_text').scrollIntoViewIfNeeded();
+      await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
+      await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
+      await page.locator('#tsd-delete').click();
+      await page.locator('#tsd-accept').click();
+      await page.waitForFunction(() => messages[2].mes === ' beta gamma');
+      assert.equal(await page.evaluate(() => saves), 1);
+      assert.equal(await page.locator('.mes[mesid="2"] .mes_text').textContent(), ' beta gamma');
+      assert.deepEqual(errors, []);
+      await page.evaluate(() => __tavernSelectionDeleteV1());
+      assert.equal(await page.locator('#tsd-toolbar').count(), 0);
+      assert.equal(await page.locator('#m61-selection-helper-settings').count(), 0);
+      await page.close();
+      console.log(`PASS ${order}: shared settings, single instance, deletion/save, cleanup${expected === 'extension' ? ', native update manager' : ''}`);
+    }
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => server.close());
