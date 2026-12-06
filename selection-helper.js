@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.19 | by M61
+/* 选中文字助手 v1.1.24-dev.20 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.19', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.20', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -391,7 +391,12 @@
     #tsd-panel header{display:flex;align-items:center;gap:8px;padding:12px 16px;flex:none;border-bottom:1px solid var(--SmartThemeBorderColor,#777)}
     #tsd-panel h3{font-size:18px;line-height:1.4;margin:0;flex:1;overflow-wrap:anywhere;color:inherit}
     #tsd-panel-title-copy{display:inline}
-    #tsd-panel-version{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px;padding:1px 6px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:999px;background:transparent;color:color-mix(in srgb,currentColor 72%,transparent);font-size:10px;font-weight:500;line-height:1.4;white-space:nowrap}
+    #tsd-panel button#tsd-panel-version{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px;padding:1px 6px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:999px;background:transparent;color:color-mix(in srgb,currentColor 72%,transparent);font-size:10px;font-weight:500;line-height:1.4;white-space:nowrap}
+    #tsd-changelog section{padding:16px 0;border-bottom:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777))}
+    #tsd-changelog section:last-child{border-bottom:0}
+    #tsd-changelog h4{margin:0 0 8px;font-size:14px;font-weight:600}
+    #tsd-changelog ul{margin:0;padding-left:20px;line-height:1.7}
+    #tsd-changelog li+li{margin-top:6px}
     #tsd-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
     #tsd-panel button:focus-visible,#tsd-panel input:focus-visible,#tsd-panel textarea:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
     #tsd-panel button:disabled{opacity:.45;cursor:default}
@@ -559,9 +564,11 @@
   const panelDialog = make('div', 'tsd-panel-dialog', panel);
   panelDialog.setAttribute('role', 'dialog'); panelDialog.setAttribute('aria-modal', 'true'); panelDialog.setAttribute('aria-labelledby', 'tsd-panel-title');
   const panelHeader = make('header', '', panelDialog);
+  const panelBack = iconButton('tsd-panel-back', '返回设置', 'fa-arrow-left', panelHeader); panelBack.className = 'tsd-icon'; panelBack.hidden = true;
   const panelTitle = make('h3', 'tsd-panel-title', panelHeader);
   const panelTitleCopy = make('span', 'tsd-panel-title-copy', panelTitle);
-  const panelVersion = make('span', 'tsd-panel-version', panelTitle);
+  const panelVersion = make('button', 'tsd-panel-version', panelTitle);
+  panelVersion.type = 'button'; panelVersion.title = '查看更新公告'; panelVersion.setAttribute('aria-label', '查看更新公告');
   panelVersion.textContent = `v${stopStartup.status.version}`;
   const panelClose = iconButton('tsd-panel-close', '关闭', 'fa-xmark', panelHeader); panelClose.className = 'tsd-icon';
   const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
@@ -635,7 +642,42 @@
     for (const button of maskStyleRow.children) button.setAttribute('aria-pressed', String(button.dataset.style === entry.id));
   }
   listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); renderMaskLayers(); });
+  const settingsContent = make('div', 'tsd-settings-content');
+  settingsContent.append(...panelScroll.childNodes); panelScroll.append(settingsContent);
+  const changelog = make('div', 'tsd-changelog', panelScroll); changelog.hidden = true;
+  const releases = [
+    ['v1.1.24-dev.20', ['点击设置标题旁的版本号可查看更新公告，支持返回设置。']],
+    ['v1.1.24-dev.19', ['设置标题旁增加当前实际运行版本号胶囊。']],
+    ['v1.1.24-dev.18', ['修复编辑时先收起输入法造成的定位跳动，保持编辑状态及最近手动滚动的位置。']],
+    ['v1.1.24-dev.17', ['链接加载器增加有限重试、备用下载地址和成功代码缓存。', '下载失败时尝试当前版本上次成功的缓存；旧入口可替换原脚本中的加载代码，保留设置及快捷语。']],
+    ['v1.1.24-dev.11 ～ dev.16', ['新增并调整打码样式，按行合并效果；修复滚动漂移及遮挡问题。', '调整磨砂雾条的浓淡、多色效果、厚度和左右留白，移除液态细条。']],
+    ['v1.1.24-dev.1 ～ dev.10', ['新增临时打码、打码开关、样式选择和实时预览；样式区域默认折叠。', '增加删除确认开关，优化手机编辑时的定位、键盘处理及底部留白。']],
+    ['v1.1.23', ['补充手机跨屏长选保护，减少选区突然扩大的情况。']],
+    ['v1.1.22', ['优先匹配选中文字，重复时再扩大上下文；跨段落选区仍要求原文连续一致。', '优化多行编辑轮廓，✓ 和 × 放在编辑框下方。']],
+    ['v1.1.21', ['增加选中文字原位编辑及独立开关，优化手机输入法定位。']],
+    ['v1.1.20', ['原文模式下删除或替换后保持原文显示，方便连续修改。']],
+  ];
+  for (const [version, notes] of releases) {
+    const section = make('section', '', changelog);
+    make('h4', '', section).textContent = version;
+    const list = make('ul', '', section);
+    for (const note of notes) make('li', '', list).textContent = note;
+  }
+  let showingChangelog = false, settingsScrollTop = 0;
+  listen(panelVersion, 'click', () => {
+    settingsScrollTop = panelScroll.scrollTop; showingChangelog = true; renderPanel();
+    panelScroll.scrollTop = 0; panelBack.focus({ preventScroll: true });
+  });
+  listen(panelBack, 'click', () => {
+    showingChangelog = false; renderPanel(); panelScroll.scrollTop = settingsScrollTop;
+    panelVersion.focus({ preventScroll: true });
+  });
   function renderPanel() {
+    settingsContent.hidden = showingChangelog;
+    changelog.hidden = !showingChangelog; panelBack.hidden = !showingChangelog;
+    if (showingChangelog) {
+      panelTitleCopy.textContent = '更新公告'; panelVersion.hidden = true; layoutOverlays(); return;
+    }
     const managing = panelMode === 'settings';
     panelTitleCopy.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
     panelVersion.hidden = !managing || !!editorState;
@@ -682,6 +724,7 @@
     layoutOverlays();
   }
   function openPanel(mode) {
+    showingChangelog = false;
     maskAppearance.open = false;
     panelMode = mode; editorState = null; panel.hidden = false; toolbar.hidden = floating.hidden = true;
     panel.classList.toggle('tsd-picker', mode === 'replace');
