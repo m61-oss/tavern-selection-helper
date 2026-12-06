@@ -12,6 +12,7 @@ export function createNativeAdapter(context) {
       for (const { message_id: id, message } of changes) {
         if (!Number.isInteger(id) || !ctx.chat[id] || typeof message !== 'string') throw new Error('Invalid message');
       }
+      if (changes.length && ctx.chatMetadata) ctx.chatMetadata.tainted = true;
       for (const { message_id: id, message } of changes) {
         const row = ctx.chat[id];
         row.mes = message;
