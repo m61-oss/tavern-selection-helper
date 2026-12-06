@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.23 | by M61
+/* 选中文字助手 v1.2.0 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.23', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.2.0', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -257,12 +257,45 @@
   const readVariables = typeof getVariables === 'function' ? getVariables : null;
   const writeVariables = typeof replaceVariables === 'function' ? replaceVariables : null;
   const settingsKey = 'selectionHelper';
+  const sharedSettingsKey = 'm61SelectionHelper';
+  const isSettings = value => value && typeof value === 'object' && !Array.isArray(value);
+  function userSettingsContext() {
+    const ctx = context();
+    return isSettings(ctx.extensionSettings) && typeof ctx.saveSettingsDebounced === 'function' ? ctx : null;
+  }
+  // Each style supplies the same properties to both chat masks and the preview.
+  const maskStyles = [{
+    id: 'classic', name: '经典散焦', control: '模糊程度',
+    paint: (ink, strength) => ({
+      background: `color-mix(in srgb, ${ink} ${16 * strength / 65}%, transparent)`,
+      'text-shadow': `0 0 ${.55 * strength / 65}em color-mix(in srgb, ${ink} ${strength === 0 ? 100 : 40}%, transparent)`,
+    }),
+  }, {
+    id: 'frost', name: '磨砂雾条', control: '浓淡', overlay: true,
+  }, {
+    id: 'horizontal', name: '横向柔焦', control: '模糊程度', overlay: true,
+  }, {
+    id: 'blur', name: '高斯柔焦', control: '模糊程度', overlay: true,
+  }, {
+    id: 'faded-blur', name: '浅雾消隐', control: '雾化程度', overlay: true,
+  }];
   let config;
   try {
-    config = readVariables && writeVariables ? readVariables({ type: 'script' })[settingsKey] : JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null');
+    config = userSettingsContext()?.extensionSettings[sharedSettingsKey];
   } catch (e) { console.warn('[Selection Helper] Settings read failed', e); }
+  if (!isSettings(config)) {
+    try { config = readVariables?.({ type: 'script' })[settingsKey]; }
+    catch (e) { console.warn('[Selection Helper] Legacy settings read failed', e); }
+  }
+  if (!isSettings(config)) {
+    try { config = JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null'); }
+    catch (e) { console.warn('[Selection Helper] Local settings read failed', e); }
+  }
   config = config && typeof config === 'object' ? config : {};
-  config = { deleteEnabled: config.deleteEnabled !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
+  config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
+    maskEnabled: config.maskEnabled !== false,
+    maskStyle: maskStyles.some(s => s.id === config.maskStyle) ? config.maskStyle : 'classic',
+    maskStrength: Number.isFinite(config.maskStrength) ? Math.round(Math.max(0, Math.min(100, config.maskStrength))) : 65,
     groups: Array.isArray(config.groups) ? config.groups.filter(g => g && typeof g.name === 'string').map(g => ({
       id: String(g.id), name: g.name, phrases: Array.isArray(g.phrases) ? g.phrases.filter(p => p && typeof p.text === 'string').map(p => ({ id: String(p.id), text: p.text })) : [],
     })) : [] };
@@ -270,12 +303,37 @@
   if (!config.groups.some(g => g.id === defaultGroupId)) config.groups.unshift({ id: defaultGroupId, name: '默认分组', phrases: [] });
   let activeGroup = config.groups[0]?.id, panelMode = null, editorState = null;
   const uid = () => host.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  function saveConfig() {
+  function persistConfig() {
+    const snapshot = JSON.parse(JSON.stringify(config));
+    const ctx = userSettingsContext();
+    if (ctx) {
+      ctx.extensionSettings[sharedSettingsKey] = snapshot;
+      ctx.saveSettingsDebounced();
+    }
+    let legacySaved = false;
     try {
       if (readVariables && writeVariables) {
         const variables = readVariables({ type: 'script' });
-        writeVariables({ ...variables, [settingsKey]: config }, { type: 'script' });
-      } else host.localStorage.setItem('m61-selection-helper', JSON.stringify(config));
+        writeVariables({ ...variables, [settingsKey]: snapshot }, { type: 'script' });
+        legacySaved = true;
+      } else {
+        host.localStorage.setItem('m61-selection-helper', JSON.stringify(snapshot));
+        legacySaved = true;
+      }
+    } catch (error) {
+      console.warn('[Selection Helper] Legacy settings backup failed', error);
+      if (!ctx) throw error;
+    }
+    if (!ctx && legacySaved) {
+      console.warn('[Selection Helper] User settings API unavailable; settings remain in legacy storage.');
+      host.toastr?.warning?.('当前酒馆缺少用户设置保存接口，数据仍保存在原位置，请勿删除原脚本。');
+    }
+  }
+  try { persistConfig(); }
+  catch (error) { console.error('[Selection Helper] Settings migration failed', error); host.toastr?.warning?.('选中文字助手设置迁移未成功，请保留原脚本，稍后重试。'); }
+  function saveConfig() {
+    try {
+      persistConfig();
       schedule(); return true;
     } catch (e) { console.error('[Selection Helper] Settings save failed', e); notify('设置保存失败，请检查浏览器存储或酒馆助手状态。'); return false; }
   }
@@ -368,9 +426,22 @@
     #tsd-notice{position:fixed;z-index:2147483200;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:6px;padding:10px 14px;width:max-content;min-width:0;overflow:auto;overflow-wrap:anywhere;white-space:normal;font-size:14px;line-height:1.5;pointer-events:none}
     #tsd-panel{position:fixed;z-index:2147483100;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#0009;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));color:var(--SmartThemeBodyColor,#eee);font:16px/1.5 system-ui,sans-serif;letter-spacing:0}
     #tsd-panel *{box-sizing:border-box;letter-spacing:0;min-width:0}
-    #tsd-panel-dialog{width:480px;max-width:100%;max-height:100%;display:flex;flex-direction:column;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:8px;overflow:hidden}
+    #tsd-panel-dialog{width:400px;max-width:100%;max-height:100%;display:flex;flex-direction:column;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:8px;overflow:hidden}
     #tsd-panel header{display:flex;align-items:center;gap:8px;padding:12px 16px;flex:none;border-bottom:1px solid var(--SmartThemeBorderColor,#777)}
     #tsd-panel h3{font-size:18px;line-height:1.4;margin:0;flex:1;overflow-wrap:anywhere;color:inherit}
+    #tsd-panel-title-copy{display:inline}
+    #tsd-panel button#tsd-panel-version{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px;padding:1px 6px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:999px;background:transparent;color:color-mix(in srgb,currentColor 72%,transparent);font-size:10px;font-weight:500;line-height:1.4;white-space:nowrap}
+    #tsd-panel-version.tsd-update-available::after{content:'\\2191';margin-left:4px;font-size:11px;line-height:1;pointer-events:none}
+    #tsd-changelog section{padding:10px 0;border-bottom:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777))}
+    #tsd-changelog section:last-child{border-bottom:0}
+    #tsd-changelog h4{margin:0 0 6px;font-size:14px;font-weight:600}
+    #tsd-changelog ul{margin:0;padding-left:20px;line-height:1.6}
+    #tsd-changelog li+li{margin-top:4px}
+    #tsd-update-overview{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+    #tsd-release-notes-status{margin:8px 0;font-size:12px;line-height:1.5}
+    #tsd-update-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+    #tsd-update-actions button{padding:6px 12px;min-height:32px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:6px;background:var(--tsd-veil,rgba(127,127,127,.08));color:inherit;font-size:13px;cursor:pointer}
+    #tsd-update-actions button:disabled{opacity:.45;cursor:default}
     #tsd-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
     #tsd-panel button:focus-visible,#tsd-panel input:focus-visible,#tsd-panel textarea:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
     #tsd-panel button:disabled{opacity:.45;cursor:default}
@@ -444,9 +515,9 @@
     #tsd-panel header{padding:12px 16px;border-bottom-color:var(--tsd-line)}
     #tsd-panel .tsd-icon{border-radius:50%}
     #tsd-panel button:hover:not(:disabled){background:var(--tsd-hover)}
-    #tsd-toggles{padding:4px 0 16px;border:0;margin-bottom:4px}
+    #tsd-toggles{padding:4px 0 8px;border:0;margin-bottom:0}
     #tsd-toggles h4,#tsd-phrases-heading{margin:8px 0;font-size:13px;font-weight:500;color:var(--tsd-text)}
-    #tsd-toggles label{position:relative;min-height:52px;padding:4px 2px;gap:16px}
+    #tsd-toggles label{position:relative;min-height:40px;padding:4px 2px;gap:12px}
     #tsd-toggles .tsd-feature-name{display:flex;align-items:center;gap:12px;min-width:0;line-height:1.5}
     #tsd-toggles .tsd-feature-name i{width:18px;flex:none;text-align:center;opacity:.75}
     #tsd-toggles label+label{border-top:1px solid var(--tsd-line)}
@@ -456,6 +527,27 @@
     #tsd-toggles input:checked+.tsd-switch{background:var(--tsd-text);border-color:var(--tsd-text)}
     #tsd-toggles input:checked+.tsd-switch::before{left:19px;opacity:1;background:var(--SmartThemeBlurTintColor,#252525)}
     #tsd-toggles input:focus-visible+.tsd-switch{outline:2px solid var(--tsd-text);outline-offset:3px}
+    #tsd-mask-appearance{margin:0 0 16px;border:1px solid var(--tsd-line);border-radius:8px;background:var(--tsd-veil)}
+    #tsd-mask-summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;box-sizing:border-box;cursor:pointer;list-style:none;font-size:14px}
+    #tsd-mask-summary::-webkit-details-marker{display:none}
+    #tsd-mask-summary::after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);flex:none;opacity:.65;margin:0 3px 3px}
+    #tsd-mask-appearance[open]>#tsd-mask-summary::after{transform:rotate(225deg);margin-bottom:-3px}
+    #tsd-mask-summary:focus-visible{outline:2px solid var(--tsd-text);outline-offset:2px;border-radius:8px}
+    #tsd-mask-summary-value{margin-left:auto;min-width:0;text-align:right;font-size:12px;opacity:.65;overflow-wrap:anywhere}
+    #tsd-mask-body{padding:4px 10px 8px}
+    #tsd-mask-style-row{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 6px}
+    #tsd-mask-style-row button{flex:none;max-width:100%;min-height:32px;margin:0;padding:5px 12px;border:1px solid var(--tsd-border);border-radius:99px;color:var(--tsd-text);background:transparent;font:inherit;font-size:13px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+    #tsd-mask-style-row button[aria-pressed=true]{background:var(--tsd-active);border-color:color-mix(in srgb,var(--tsd-text) 40%,transparent)}
+    #tsd-mask-sample{padding:10px;margin:6px 0;border:1px solid var(--tsd-line);border-radius:6px;background:var(--tsd-veil);font-size:14px;line-height:1.8;overflow-wrap:anywhere;user-select:none}
+    #tsd-mask-sample-caption{display:block;font-size:12px;opacity:.7;margin-bottom:6px}
+    #tsd-mask-options{display:flex;align-items:center;gap:12px;margin:0;padding:4px 2px}
+    #tsd-mask-options label{flex:none;margin:0;font-size:14px;white-space:nowrap}
+    #tsd-mask-strength-value{font-variant-numeric:tabular-nums;min-width:4ch;text-align:right}
+    #tsd-mask-strength{appearance:none;-webkit-appearance:none;display:block;position:static;transform:none;opacity:1;flex:1;min-width:0;width:0;height:28px;margin:0;background:transparent;border:0;box-shadow:none;padding:0;cursor:pointer}
+    #tsd-mask-strength::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:color-mix(in srgb,var(--tsd-text) 25%,transparent)}
+    #tsd-mask-strength::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:12px;height:12px;margin-top:-4.5px;border:0;border-radius:50%;background:var(--SmartThemeQuoteColor,#80bfa5)}
+    #tsd-mask-strength::-moz-range-track{height:3px;border:0;border-radius:3px;background:color-mix(in srgb,var(--tsd-text) 25%,transparent)}
+    #tsd-mask-strength::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--SmartThemeQuoteColor,#80bfa5)}
     #tsd-panel.tsd-picker #tsd-phrases-heading{display:none}
     #tsd-group-tabs{gap:4px}
     #tsd-group-tabs button{border:0;border-radius:99px;padding:6px 12px}
@@ -472,10 +564,11 @@
     #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
     .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:normal!important;word-break:normal!important;outline:1.25px dashed color-mix(in srgb,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#80bfa5)) 70%,transparent)!important;outline-offset:2px!important;background:color-mix(in srgb,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#80bfa5)) 8%,transparent)!important;box-shadow:none!important;border-radius:5px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
     .tsd-inline-input.tsd-inline-multiline{outline:none!important;background:transparent!important;box-shadow:none!important}
-    #tsd-inline-frame{position:fixed;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible}
+    #tsd-edit-origin{position:absolute;top:0;left:0;width:0;height:0;overflow:visible;pointer-events:none}
+    #tsd-inline-frame{position:absolute;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible}
     #tsd-inline-frame svg{display:block;overflow:visible;pointer-events:none!important}
     #tsd-inline-frame[hidden]{display:none!important}
-    #tsd-inline-actions{position:fixed;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
+    #tsd-inline-actions{position:absolute;white-space:nowrap;width:max-content;pointer-events:auto;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
     #tsd-inline-actions[hidden]{display:none!important}
     #tsd-inline-actions button{display:grid;place-items:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;color:inherit;font-size:15px;cursor:pointer}
     #tsd-inline-actions button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
@@ -494,8 +587,11 @@
   const trash = iconButton('tsd-delete', '删除选中文字', 'fa-trash-can', toolbar);
   const replace = iconButton('tsd-replace', '替换选中文字', 'fa-right-left', toolbar);
   const pencil = iconButton('tsd-inline-edit', '编辑选中文字', 'fa-pen', toolbar);
-  const inlineFrame = make('div', 'tsd-inline-frame'); inlineFrame.hidden = true; inlineFrame.setAttribute('aria-hidden', 'true');
-  const inlineActions = make('div', 'tsd-inline-actions'); inlineActions.hidden = true;
+  const maskButton = iconButton('tsd-mask', '模糊打码', 'fa-smog', toolbar);
+  const clearMasksButton = iconButton('tsd-clear-masks', '清除全部打码', 'fa-eraser', toolbar);
+  const editOrigin = doc.createElement('span'); editOrigin.id = 'tsd-edit-origin';
+  const inlineFrame = make('span', 'tsd-inline-frame', editOrigin); inlineFrame.hidden = true; inlineFrame.setAttribute('aria-hidden', 'true');
+  const inlineActions = make('span', 'tsd-inline-actions', editOrigin); inlineActions.hidden = true;
   const inlineSave = iconButton('tsd-inline-save', '保存修改', 'fa-check', inlineActions);
   const inlineCancel = iconButton('tsd-inline-cancel', '取消修改', 'fa-xmark', inlineActions);
   const floating = iconButton('tsd-float', '当前为原文，恢复正常显示（可拖动）', 'fa-eye-slash', null); floating.hidden = true;
@@ -513,7 +609,12 @@
   const panelDialog = make('div', 'tsd-panel-dialog', panel);
   panelDialog.setAttribute('role', 'dialog'); panelDialog.setAttribute('aria-modal', 'true'); panelDialog.setAttribute('aria-labelledby', 'tsd-panel-title');
   const panelHeader = make('header', '', panelDialog);
+  const panelBack = iconButton('tsd-panel-back', '返回设置', 'fa-arrow-left', panelHeader); panelBack.className = 'tsd-icon'; panelBack.hidden = true;
   const panelTitle = make('h3', 'tsd-panel-title', panelHeader);
+  const panelTitleCopy = make('span', 'tsd-panel-title-copy', panelTitle);
+  const panelVersion = make('button', 'tsd-panel-version', panelTitle);
+  panelVersion.type = 'button'; panelVersion.title = '查看更新公告'; panelVersion.setAttribute('aria-label', '查看更新公告');
+  panelVersion.textContent = `v${stopStartup.status.version}`;
   const panelClose = iconButton('tsd-panel-close', '关闭', 'fa-xmark', panelHeader); panelClose.className = 'tsd-icon';
   const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
   const toggles = make('div', 'tsd-toggles', panelScroll);
@@ -528,9 +629,38 @@
     return input;
   }
   const deleteToggle = featureToggle('tsd-enable-delete', '删除', config.deleteEnabled, 'fa-trash-can');
+  const deleteConfirmToggle = featureToggle('tsd-delete-confirm', '删除前确认', config.deleteConfirm, 'fa-circle-check');
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
+  const maskToggle = featureToggle('tsd-enable-mask', '打码', config.maskEnabled, 'fa-smog');
+  const maskAppearance = make('details', 'tsd-mask-appearance', panelScroll);
+  const maskSummary = make('summary', 'tsd-mask-summary', maskAppearance);
+  make('span', '', maskSummary).textContent = '模糊样式';
+  const maskSummaryValue = make('span', 'tsd-mask-summary-value', maskSummary);
+  const maskBody = make('div', 'tsd-mask-body', maskAppearance);
+  const maskStyleRow = make('div', 'tsd-mask-style-row', maskBody);
+  maskStyleRow.setAttribute('role', 'group'); maskStyleRow.setAttribute('aria-label', '打码样式');
+  for (const entry of maskStyles) {
+    const button = make('button', '', maskStyleRow); button.type = 'button'; button.dataset.style = entry.id; button.textContent = entry.name;
+    listen(button, 'click', () => {
+      config.maskStyle = entry.id;
+      for (const span of masks.keys()) applyMaskStrength(span);
+      renderMaskStyleControls(); renderMaskPreview(); saveConfig();
+    });
+  }
+  const maskOptions = make('div', 'tsd-mask-options', maskBody);
+  const maskSample = make('div', 'tsd-mask-sample', maskBody);
+  make('span', 'tsd-mask-sample-caption', maskSample).textContent = '效果预览';
+  maskSample.append(doc.createTextNode('窗外的雨渐渐停了，她合上手里的书，'));
+  const maskSampleText = make('span', '', maskSample); maskSampleText.className = 'tsd-mask-preview';
+  maskSampleText.textContent = '抬头望向透过云层的微光。远处传来轻轻的脚步声，一句尚未说出口的话，';
+  maskSample.append(doc.createTextNode('藏在这段安静的时光里。'));
+  const maskLabel = make('label', '', maskOptions); maskLabel.htmlFor = 'tsd-mask-strength';
+  maskLabel.textContent = '浓淡';
+  const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
+  maskStrength.type = 'range'; maskStrength.min = '0'; maskStrength.max = '100'; maskStrength.step = '1';
+  const maskStrengthValue = make('output', 'tsd-mask-strength-value', maskOptions); maskStrengthValue.htmlFor = 'tsd-mask-strength';
   make('h4', 'tsd-phrases-heading', panelScroll).textContent = '快捷语';
   const panelTools = make('div', 'tsd-panel-tools', panelScroll);
   const tabs = make('div', 'tsd-group-tabs', panelTools); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷语分组');
@@ -551,10 +681,231 @@
   const editCancel = make('button', 'tsd-edit-cancel', editActions); editCancel.type = 'button'; editCancel.textContent = '取消';
   const editSave = make('button', 'tsd-edit-save', editActions); editSave.type = 'submit'; editSave.textContent = '保存';
   const currentGroup = () => config.groups.find(g => g.id === activeGroup);
+  function renderMaskStyleControls() {
+    const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
+    maskLabel.textContent = entry.control;
+    maskStrength.setAttribute('aria-valuetext', `${entry.control} ${config.maskStrength}%`);
+    maskSummaryValue.textContent = `${entry.name} · ${config.maskStrength}%`;
+    for (const button of maskStyleRow.children) button.setAttribute('aria-pressed', String(button.dataset.style === entry.id));
+  }
+  listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); renderMaskLayers(); });
+  const settingsContent = doc.createElement('div'); settingsContent.id = 'tsd-settings-content';
+  settingsContent.append(...panelScroll.childNodes); panelScroll.append(settingsContent);
+  const changelog = make('div', 'tsd-changelog', panelScroll); changelog.hidden = true;
+  const updateOverview = make('section', 'tsd-update-overview', changelog);
+  make('div', '', updateOverview).textContent = `当前版本：v${stopStartup.status.version}`;
+  const latestLabel = make('div', 'tsd-update-latest', updateOverview); latestLabel.textContent = '最新版本：尚未检查';
+  const updateStatus = make('p', 'tsd-update-status', updateOverview); updateStatus.setAttribute('role', 'status');
+  const updateActions = make('div', 'tsd-update-actions', updateOverview);
+  const checkUpdate = make('button', 'tsd-update-check', updateActions); checkUpdate.type = 'button'; checkUpdate.textContent = '检查更新';
+  const installUpdate = make('button', 'tsd-update-install', updateActions); installUpdate.type = 'button'; installUpdate.textContent = '手动更新'; installUpdate.disabled = true;
+  const updateTarget = window.__m61SelectionLoaderTarget || (stopStartup.status.version.includes('-dev.') ? 'dev' : 'main');
+  let updateCandidate = null, updateBusy = false, updateCheckedAt = 0;
+  async function updateRequest(url, json = false) {
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await (json ? response.json() : response.text());
+    } finally { clearTimeout(timer); }
+  }
+  async function findUpdate() {
+    const repository = 'm61-oss/tavern-selection-helper';
+    const commit = await updateRequest(`https://api.github.com/repos/${repository}/commits/${encodeURIComponent(updateTarget)}?ts=${Date.now()}`, true);
+    if (!/^[a-f0-9]{40}$/.test(commit.sha)) throw new Error('提交编号无效');
+    let lastError;
+    for (const base of [`https://cdn.jsdelivr.net/gh/${repository}@${commit.sha}`, `https://raw.githubusercontent.com/${repository}/${commit.sha}`, `https://fastly.jsdelivr.net/gh/${repository}@${commit.sha}`]) {
+      try {
+        const source = await updateRequest(`${base}/selection-helper.js`);
+        const version = source.match(/^\/\* 选中文字助手 v([\w.+-]+) \| by M61/)?.[1];
+        if (!version) throw new Error('下载内容不是有效脚本');
+        return { version, source, sha: commit.sha };
+      } catch (error) { lastError = error; }
+    }
+    throw lastError;
+  }
+  function setUpdateBusy(value) {
+    updateBusy = value; checkUpdate.disabled = value;
+    installUpdate.disabled = value || !updateCandidate || updateCandidate.version === stopStartup.status.version;
+    const available = !!updateCandidate && updateCandidate.version !== stopStartup.status.version;
+    panelVersion.classList.toggle('tsd-update-available', available);
+    panelVersion.title = available ? '有新版本，点击查看更新日志' : '查看更新日志与检查更新';
+    panelVersion.setAttribute('aria-label', `版本 ${stopStartup.status.version}，${panelVersion.title}`);
+  }
+  async function checkUpdates(force = false) {
+    if (disposed || updateBusy || (!force && Date.now() - updateCheckedAt < 30 * 60 * 1000)) return;
+    setUpdateBusy(true); updateStatus.textContent = '正在检查更新…';
+    latestLabel.textContent = '最新版本：检查中';
+    try {
+      const candidate = await findUpdate();
+      if (disposed) return;
+      updateCandidate = candidate; updateCheckedAt = Date.now();
+      const notes = candidate.source.match(/\/\* RELEASE_NOTES_START \*\/\s*const releases = (\[[\s\S]*?\]);\s*\/\* RELEASE_NOTES_END \*\//)?.[1];
+      try {
+        const parsed = notes && JSON.parse(notes);
+        if (!Array.isArray(parsed) || !parsed.length || !parsed.every(row => Array.isArray(row) && row.length === 2 && typeof row[0] === 'string' && Array.isArray(row[1]) && row[1].every(note => typeof note === 'string'))) throw new Error('公告格式无效');
+        renderReleaseNotes(parsed);
+      } catch {
+        releaseNotesStatus.textContent = '未能获取该版本公告，以下保留当前版本公告。';
+        releaseNotesStatus.hidden = false;
+        renderReleaseNotes(releases, false);
+      }
+      latestLabel.textContent = `最新版本：v${updateCandidate.version}`;
+      updateStatus.textContent = updateCandidate.version === stopStartup.status.version ? '当前已是所选目标版本。' : '发现可用版本，点击手动更新即可应用。';
+    } catch (error) {
+      latestLabel.textContent = '最新版本：无法获取';
+      updateStatus.textContent = `检查失败：${error.message || error}。当前脚本仍可使用，请稍后重试。`;
+    } finally { if (!disposed) setUpdateBusy(false); }
+  }
+  listen(checkUpdate, 'click', () => { void checkUpdates(true); });
+  listen(installUpdate, 'click', async () => {
+    if (updateBusy || !updateCandidate) return;
+    setUpdateBusy(true); updateStatus.textContent = '正在应用更新…';
+    const candidate = updateCandidate;
+    const url = URL.createObjectURL(new Blob([candidate.source], { type: 'text/javascript' }));
+    try {
+      await import(url);
+      try { localStorage.setItem(`m61-selection-loader:m61-oss/tavern-selection-helper:${updateTarget}`, JSON.stringify({ ...candidate, version: updateTarget })); } catch {}
+      host.toastr?.success?.(`选中文字助手已更新至 v${candidate.version}，已立即生效，无需刷新页面或开关脚本。`);
+    } catch (error) {
+      updateStatus.textContent = `应用失败：${error.message || error}。请重新启用脚本恢复。`;
+    } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
+  });
+  /* RELEASE_NOTES_START */
+  const releases = [["v1.2.0",["新增临时打码，多款样式可选，支持浓淡或模糊程度调整、局部打码预览与折叠设置。","正常显示、原文及可访问的 HTML 内嵌页面均可打码；点击恢复单组，橡皮擦清除全部并收起工具栏。打码不修改聊天原文。","新增版本胶囊、更新提示箭头、当前及最新版本、远程更新公告、检查更新与手动更新，成功应用无需刷新酒馆。","加载器优先运行已有缓存，后台检查更新；网络失败时继续使用当前版本。","设置、分组和快捷语自动迁移至酒馆用户设置；保存后删除并重新导入兼容新版仍可恢复。","优化手机编辑时键盘展开、收起及手动滚动的定位处理；缩小设置和更新公告面板。"]],["v1.2.0-dev.1",["新增打码及样式预览、更新管理和设置持久保存，开发版本统一调整为 1.2.0-dev.x。","移除公告面板中重复的更新目标和公告说明文字。"]],["v1.1.24-dev.30",["收紧更新公告面板的高度、条目间距和说明留白，历史公告保持内部滚动。"]],["v1.1.24-dev.29",["预览改为同一段文字中部分打码、部分保持原样，方便对比。","收窄设置面板并缩短开关行高、样式间距及预览留白。"]],["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
+  [
+    "v1.1.24-dev.24",
+    [
+      "有缓存时直接启动旧版，后台检查更新，由用户手动应用新版。",
+      "检查更新后显示目标版本的最新公告，无需先安装更新。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.23",
+    [
+      "简化更新成功提示：更新立即生效，无需刷新页面或开关脚本。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.22",
+    [
+      "补齐自动检查更新和版本胶囊的向上箭头提示；有可用版本但尚未更新时保留提示。",
+      "成功检查后半小时内复用结果，手动检查可立即重查；检查失败保留已发现的更新提示。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.21",
+    [
+      "修复自动挂载修复将设置正文移出面板的问题，恢复功能开关、打码设置和快捷语。",
+      "更新页补齐当前版本、最新版本、检查更新和手动更新；网络失败时可重试。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.20",
+    [
+      "点击设置标题旁的版本号可查看更新公告，支持返回设置。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.19",
+    [
+      "设置标题旁增加当前实际运行版本号胶囊。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.18",
+    [
+      "修复编辑时先收起输入法造成的定位跳动，保持编辑状态及最近手动滚动的位置。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.17",
+    [
+      "链接加载器增加有限重试、备用下载地址和成功代码缓存。",
+      "下载失败时尝试当前版本上次成功的缓存；旧入口可替换原脚本中的加载代码，保留设置及快捷语。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.11 ～ dev.16",
+    [
+      "新增并调整打码样式，按行合并效果；修复滚动漂移及遮挡问题。",
+      "调整磨砂雾条的浓淡、多色效果、厚度和左右留白，移除液态细条。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.1 ～ dev.10",
+    [
+      "新增临时打码、打码开关、样式选择和实时预览；样式区域默认折叠。",
+      "增加删除确认开关，优化手机编辑时的定位、键盘处理及底部留白。"
+    ]
+  ],
+  [
+    "v1.1.23",
+    [
+      "补充手机跨屏长选保护，减少选区突然扩大的情况。"
+    ]
+  ],
+  [
+    "v1.1.22",
+    [
+      "优先匹配选中文字，重复时再扩大上下文；跨段落选区仍要求原文连续一致。",
+      "优化多行编辑轮廓，✓ 和 × 放在编辑框下方。"
+    ]
+  ],
+  [
+    "v1.1.21",
+    [
+      "增加选中文字原位编辑及独立开关，优化手机输入法定位。"
+    ]
+  ],
+  [
+    "v1.1.20",
+    [
+      "原文模式下删除或替换后保持原文显示，方便连续修改。"
+    ]
+  ]
+];
+  /* RELEASE_NOTES_END */
+  const releaseNotesStatus = make('p', 'tsd-release-notes-status', changelog); releaseNotesStatus.hidden = true;
+  const releaseNotesList = make('div', 'tsd-release-notes-list', changelog);
+  function renderReleaseNotes(entries, remote = true) {
+    releaseNotesList.replaceChildren();
+    if (remote) { releaseNotesStatus.textContent = ''; releaseNotesStatus.hidden = true; }
+    for (const [version, notes] of entries) {
+      const section = make('section', '', releaseNotesList);
+      make('h4', '', section).textContent = version;
+      const list = make('ul', '', section);
+      for (const note of notes) make('li', '', list).textContent = note;
+    }
+  }
+  renderReleaseNotes(releases, false);
+  let showingChangelog = false, settingsScrollTop = 0;
+  listen(panelVersion, 'click', () => {
+    settingsScrollTop = panelScroll.scrollTop; showingChangelog = true; renderPanel();
+    panelScroll.scrollTop = 0; panelBack.focus({ preventScroll: true });
+    void checkUpdates(true);
+  });
+  listen(panelBack, 'click', () => {
+    showingChangelog = false; renderPanel(); panelScroll.scrollTop = settingsScrollTop;
+    panelVersion.focus({ preventScroll: true });
+  });
   function renderPanel() {
+    settingsContent.hidden = showingChangelog;
+    changelog.hidden = !showingChangelog; panelBack.hidden = !showingChangelog;
+    if (showingChangelog) {
+      panelTitleCopy.textContent = '更新公告'; panelVersion.hidden = true; layoutOverlays(); return;
+    }
     const managing = panelMode === 'settings';
-    panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
+    panelTitleCopy.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
+    panelVersion.hidden = !managing || !!editorState;
     toggles.hidden = !managing || !!editorState;
+    maskOptions.hidden = !managing || !!editorState || !config.maskEnabled;
+    maskAppearance.hidden = maskOptions.hidden;
+    renderMaskStyleControls();
+    renderMaskPreview();
+    maskToggle.checked = config.maskEnabled;
+    maskStrength.value = String(config.maskStrength); maskStrengthValue.textContent = `${config.maskStrength}%`;
+    maskStrength.setAttribute('aria-valuetext', `${maskLabel.textContent} ${config.maskStrength}%`);
     panelTools.hidden = groupActions.hidden = phraseList.hidden = !!editorState;
     editor.hidden = !editorState;
     groupAdd.hidden = !managing;
@@ -584,11 +935,15 @@
     empty.hidden = !!editorState || !!group?.phrases.length;
     empty.textContent = !config.groups.length ? '暂无分组' : '暂无快捷语';
     deleteToggle.checked = config.deleteEnabled; replaceToggle.checked = config.replaceEnabled;
+    deleteConfirmToggle.checked = config.deleteConfirm;
     inlineEditToggle.checked = config.editEnabled;
     persistentEyeToggle.checked = config.persistentEye;
     layoutOverlays();
   }
   function openPanel(mode) {
+    if (mode === 'settings') void checkUpdates();
+    showingChangelog = false;
+    maskAppearance.open = false;
     panelMode = mode; editorState = null; panel.hidden = false; toolbar.hidden = floating.hidden = true;
     panel.classList.toggle('tsd-picker', mode === 'replace');
     panelDialog.setAttribute('aria-modal', String(mode === 'settings'));
@@ -610,6 +965,21 @@
     (kind === 'group' ? editName : editText).focus({ preventScroll: true });
   }
   listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
+  listen(deleteConfirmToggle, 'change', () => { config.deleteConfirm = deleteConfirmToggle.checked; saveConfig(); });
+  listen(maskToggle, 'change', () => {
+    config.maskEnabled = maskToggle.checked;
+    if (!config.maskEnabled) removeMasks();
+    saveConfig(); renderPanel();
+  });
+  listen(maskStrength, 'input', () => {
+    config.maskStrength = Number(maskStrength.value);
+    maskStrengthValue.textContent = `${config.maskStrength}%`;
+    maskStrength.setAttribute('aria-valuetext', `${maskLabel.textContent} ${config.maskStrength}%`);
+    renderMaskStyleControls();
+    for (const span of masks.keys()) applyMaskStrength(span);
+    renderMaskPreview();
+    saveConfig();
+  });
   listen(replaceToggle, 'change', () => { config.replaceEnabled = replaceToggle.checked; saveConfig(); });
   listen(inlineEditToggle, 'change', () => { config.editEnabled = inlineEditToggle.checked; saveConfig(); schedule(); });
   listen(persistentEyeToggle, 'change', () => {
@@ -709,52 +1079,152 @@
     }
     return d + ' Z';
   }
-  let inlineVisibilityTimer = 0, inlineSettleUntil = 0;
-  function settleInlineViewport() {
-    if (!inlineEdit) return;
-    inlineSettleUntil = Date.now() + 1600;
-    if (!inlineVisibilityTimer) checkInlineViewport();
-  }
-  function checkInlineViewport() {
-    inlineVisibilityTimer = 0;
-    if (!inlineEdit) return;
-    revealInlineCaret(); schedule();
-    if (Date.now() < inlineSettleUntil) inlineVisibilityTimer = host.setTimeout(checkInlineViewport, 60);
-  }
-  function revealInlineCaret() {
-    const edit = inlineEdit;
-    if (!edit || doc.activeElement !== edit.input) return;
-    const selection = host.getSelection();
-    const range = selection?.rangeCount && selection.getRangeAt(0).cloneRange();
-    const hasCaret = range && edit.input.contains(range.endContainer);
-    if (hasCaret) range.collapse(false);
-    const caretRect = () => {
-      const rect = hasCaret && range.getBoundingClientRect();
-      return rect?.height ? rect : edit.input.getClientRects()[0];
-    };
-    const v = viewport();
-    for (let parent = edit.input.parentElement; parent; parent = parent.parentElement) {
-      if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
-      const rect = caretRect(); if (!rect) return;
-      const bounds = parent === doc.scrollingElement ? { top: v.top, bottom: v.top + v.height } : parent.getBoundingClientRect();
-      const top = Math.max(bounds.top, v.top) + 16, bottom = Math.min(bounds.bottom, v.top + v.height) - 52;
-      if (bottom <= top) continue;
-      const delta = rect.top < top ? rect.top - top : rect.bottom > bottom ? rect.bottom - bottom : 0;
-      if (delta) parent.scrollTop += delta;
+  let editPosition = null;
+  function releaseEditPosition() {
+    const pos = editPosition;
+    if (!pos) return;
+    editPosition = null;
+    pos.events.abort(); host.clearTimeout(pos.timer); host.clearTimeout(pos.settleTimer);
+    for (const { parent, property, value, priority } of pos.styles) {
+      if (value) parent.style.setProperty(property, value, priority); else parent.style.removeProperty(property);
     }
+    if (pos.keyboardChanged) {
+      try { pos.keyboard.overlaysContent = pos.keyboardOriginal; } catch (error) { console.warn('[Selection Helper] Keyboard restore failed', error); }
+    }
+  }
+  function beginEditPosition(p) {
+    releaseEditPosition();
+    const rects = p.range.getClientRects(), line = rects[rects.length - 1];
+    const row = p.area.closest('.mes');
+    if (!line || !row) return;
+    const chat = p.area.closest('#chat') || doc.scrollingElement;
+    const styles = [];
+    const remember = (parent, property) => styles.push({ parent, property, value: parent.style.getPropertyValue(property), priority: parent.style.getPropertyPriority(property) });
+    for (let parent = p.area; parent; parent = parent.parentElement) {
+      if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
+      for (const property of ['overflow-anchor', 'scroll-behavior']) {
+        remember(parent, property);
+        parent.style.setProperty(property, property === 'overflow-anchor' ? 'none' : 'auto', 'important');
+      }
+    }
+    remember(chat, 'padding-bottom');
+    const pos = editPosition = {
+      chat, row, id: p.id, contextId: p.chat, styles, events: new host.AbortController(),
+      target: line.bottom - viewport().top, inRow: line.bottom - row.getBoundingClientRect().top,
+      basePadding: parseFloat(host.getComputedStyle(chat).paddingBottom) || 0,
+      keyboard: host.navigator.virtualKeyboard, aligning: false, closing: false, free: false
+    };
+    if (pos.keyboard && host === host.top) {
+      try {
+        pos.keyboardOriginal = pos.keyboard.overlaysContent;
+        if (!pos.keyboardOriginal) {
+          pos.keyboard.overlaysContent = true;
+          pos.keyboardChanged = pos.keyboard.overlaysContent === true;
+        }
+      } catch (error) { console.warn('[Selection Helper] Keyboard overlay unavailable', error); }
+    }
+    const opts = { passive: true, signal: pos.events.signal };
+    const geometry = () => {
+      const v = viewport(), key = pos.keyboard?.boundingRect;
+      return `${v.top},${v.height},${v.width},${key?.top || 0},${key?.height || 0}`;
+    };
+    pos.geometry = geometry();
+    const rememberTarget = () => {
+      if (inlineEdit) pos.target = inlineEdit.input.getBoundingClientRect().bottom - viewport().top;
+    };
+    const settle = () => {
+      host.clearTimeout(pos.settleTimer);
+      pos.settleTimer = host.setTimeout(() => {
+        if (editPosition !== pos || pos.closing) return;
+        rememberTarget(); pos.free = false; pos.userScrollPending = false;
+      }, 180);
+    };
+    const free = event => {
+      if (pos.closing) releaseEditPosition();
+      else {
+        rememberTarget(); pos.free = true;
+        pos.userScrollPending = event.type === 'touchmove' || event.type === 'wheel';
+        settle();
+      }
+    };
+    chat.addEventListener('touchmove', free, opts);
+    chat.addEventListener('wheel', free, opts);
+    chat.addEventListener('beforeinput', free, opts);
+    pos.align = () => {
+      if (editPosition !== pos || pos.aligning) return;
+      if ((context().getCurrentChatId?.() ?? context().chatId) !== pos.contextId) { releaseEditPosition(); return; }
+      pos.aligning = true;
+      try {
+        const v = viewport();
+        const chatBottom = chat === doc.scrollingElement ? host.innerHeight : chat.getBoundingClientRect().bottom;
+        const key = pos.keyboard?.boundingRect;
+        const edge = Math.min(v.top + v.height, chatBottom, key?.height ? key.top : Infinity);
+        const inset = Math.max(0, chatBottom - edge);
+        if (inset !== pos.inset) {
+          pos.inset = inset;
+          chat.style.setProperty('padding-bottom', `${pos.basePadding + inset}px`, 'important');
+        }
+        if (!pos.closing && pos.free) return;
+        let bottom;
+        if (pos.closing) {
+          if (!pos.row.isConnected) pos.row = chat.querySelector(`.mes[mesid="${pos.id}"]`) || pos.row;
+          if (!pos.row.isConnected) return;
+          bottom = pos.row.getBoundingClientRect().top + pos.inRow;
+        } else {
+          if (!inlineEdit) return;
+          const inputRect = inlineEdit.input.getBoundingClientRect();
+          bottom = inputRect.bottom;
+          const limit = Math.max(16, edge - v.top - inlineActions.getBoundingClientRect().height - 16);
+          const chatTop = chat === doc.scrollingElement ? v.top : chat.getBoundingClientRect().top;
+          const minimum = Math.max(0, chatTop - v.top) + inputRect.height + 16;
+          pos.target = Math.max(Math.min(minimum, limit), Math.min(pos.target, limit));
+        }
+        let delta = bottom - v.top - pos.target;
+        // Recompute the anchor after each nested scroll container moves.
+        for (let parent = pos.row.parentElement; parent; parent = parent.parentElement) {
+          if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
+          const old = parent.scrollTop;
+          parent.scrollTop += delta;
+          delta -= parent.scrollTop - old;
+          if (Math.abs(delta) < 1) break;
+        }
+      } finally { pos.aligning = false; }
+    };
+    pos.changed = () => {
+      const currentGeometry = geometry();
+      if (currentGeometry !== pos.geometry) {
+        pos.geometry = currentGeometry;
+        // Keyboard transitions must preserve the latest user-chosen position too.
+        pos.free = false; pos.userScrollPending = false;
+      } else if (pos.free && pos.userScrollPending && !pos.closing) {
+        rememberTarget(); pos.userScrollPending = false; settle();
+      }
+      pos.align(); schedule();
+      if (editPosition === pos && pos.closing && !pos.saving) {
+        host.clearTimeout(pos.timer);
+        pos.timer = host.setTimeout(releaseEditPosition, 500);
+      }
+    };
+    doc.addEventListener('scroll', pos.changed, { ...opts, capture: true });
+    pos.keyboard?.addEventListener('geometrychange', pos.changed, opts);
   }
   function layoutOverlays() {
     const v = viewport();
     if (inlineEdit) {
       const rect = inlineEdit.input.getBoundingClientRect();
-      const rects = [...inlineEdit.input.getClientRects()].filter(r => r.height > 0 && r.width > 0);
-      const multiline = rects.length > 1 || inlineEdit.input.textContent.includes('\n');
+      const base = editOrigin.getBoundingClientRect();
+      const shapeKey = `${rect.width},${rect.height},${v.width}:${inlineEdit.input.textContent}`;
+      const redraw = inlineEdit.shapeKey !== shapeKey;
+      const rects = redraw ? [...inlineEdit.input.getClientRects()].filter(r => r.height > 0 && r.width > 0) : [];
+      const multiline = redraw ? rects.length > 1 || inlineEdit.input.textContent.includes('\n') : inlineEdit.multiline;
+      inlineEdit.shapeKey = shapeKey; inlineEdit.multiline = multiline;
       inlineEdit.input.classList.toggle('tsd-inline-multiline', multiline);
       inlineFrame.hidden = !multiline;
       if (multiline) {
-        position(inlineFrame, { x: rect.left - 3, y: rect.top - 3 });
+        position(inlineFrame, { x: rect.left - base.left - 3, y: rect.top - base.top - 3 });
         inlineFrame.style.width = `${Math.max(8, rect.width + 6)}px`;
         inlineFrame.style.height = `${Math.max(8, rect.height + 6)}px`;
+        if (redraw) {
         // Join adjacent line boxes at the line-gap midpoint, retaining short end lines.
         const lines = [];
         for (const r of rects.sort((a, b) => a.top - b.top || a.left - b.left)) {
@@ -779,9 +1249,12 @@
             points.push([x(lines[i].left) - padX, middle], [x(lines[i - 1].left) - padX, middle]);
           }
         }
+        const d = buildRoundedPolygonPath(points, 5);
+        const geometry = `${rect.width},${rect.height}:${d}`;
+        if (inlineEdit.frameGeometry !== geometry) {
+        inlineEdit.frameGeometry = geometry;
         const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('width', Math.max(8, rect.width + 6)); svg.setAttribute('height', Math.max(8, rect.height + 6));
-        const d = buildRoundedPolygonPath(points, 5);
         const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', d);
         path.setAttribute('fill', 'color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, #80bfa5)) 8%, transparent)');
@@ -789,9 +1262,12 @@
         path.setAttribute('stroke-width', '1.25'); path.setAttribute('stroke-dasharray', '4 3');
         path.setAttribute('stroke-linejoin', 'round'); svg.append(path);
         inlineFrame.replaceChildren(svg);
+        }
+        }
       }
       const bounds = inlineActions.getBoundingClientRect();
-      position(inlineActions, clampPoint(rect.right - bounds.width, rect.bottom + 8, bounds.width, bounds.height, v));
+      const x = Math.max(v.left + 8, Math.min(rect.right - bounds.width, v.left + v.width - bounds.width - 8));
+      position(inlineActions, { x: x - base.left, y: rect.bottom - base.top + 8 });
     }
     // Fixed elements otherwise use the layout viewport, which can extend offscreen
     // when a mobile browser zooms, pans or changes its visible height.
@@ -809,7 +1285,7 @@
       }
     } else {
       position(panel, { x: v.left, y: v.top }); panel.style.width = `${v.width}px`; panel.style.height = `${v.height}px`;
-      panelDialog.style.maxHeight = '100%';
+      panelDialog.style.maxHeight = showingChangelog ? 'min(560px, 100%)' : '100%';
     }
     if (!notice.hidden) {
       const css = host.getComputedStyle(overlay);
@@ -996,6 +1472,265 @@
       return { start, end };
     } catch { return null; }
   }
+  const masks = new Map(), frameDocuments = new Map();
+  let selectionDocument = doc;
+  const maskCSS = `.tsd-mask{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:0 0 .32em var(--tsd-mask-ink),0 0 .48em var(--tsd-mask-ink)!important;border:0!important;outline:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer}`;
+  style.textContent += maskCSS;
+  function applyMaskStrength(span) {
+    const color = span.style.getPropertyValue('--tsd-mask-ink');
+    const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
+    span.style.setProperty('color', 'transparent', 'important');
+    span.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+    // Reset all style-owned properties so changing styles never leaves old effects behind.
+    const defaults = { background: 'transparent', 'text-shadow': 'none', 'border-radius': '0', 'box-shadow': 'none', filter: 'none', 'mask-image': entry.id === 'classic' ? 'none' : 'linear-gradient(to right, transparent, black 3px, black calc(100% - 3px), transparent)' };
+    for (const [property, value] of Object.entries(defaults)) span.style.setProperty(property, value, 'important');
+    if (!entry.overlay) for (const [property, value] of Object.entries(entry.paint?.(color, config.maskStrength) || {})) span.style.setProperty(property, value, 'important');
+    span.style.setProperty('box-decoration-break', 'clone', 'important');
+    span.style.setProperty('-webkit-box-decoration-break', 'clone', 'important');
+  }
+  function renderMaskPreview() {
+    maskSampleText.style.setProperty('--tsd-mask-ink', host.getComputedStyle(maskSample).color);
+    applyMaskStrength(maskSampleText);
+    renderMaskLayers();
+  }
+  // Keep original text in flow; draw the visual effect per line in a separate,
+  // non-interactive SVG so inline formatting cannot split a continuous strip.
+  const maskLayers = new Map();
+  const maskAnchors = new Map();
+  function renderMaskLayers() {
+    const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
+    const groups = new Map();
+    for (const [span, key] of masks) if (span.isConnected) {
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(span);
+    }
+    if (!panel.hidden && maskAppearance.open) groups.set(maskSampleText, [maskSampleText]);
+    for (const [key, state] of maskLayers) if (!entry.overlay || !groups.has(key)) {
+      state.svg.remove(); maskLayers.delete(key);
+    }
+    for (const [anchor, position] of maskAnchors) if (![...maskLayers.values()].some(state => state.anchor === anchor)) {
+      if (position.value) anchor.style.setProperty('position', position.value, position.priority);
+      else anchor.style.removeProperty('position');
+      maskAnchors.delete(anchor);
+    }
+    if (!entry.overlay) return;
+    for (const [key, spans] of groups) {
+      const owner = spans[0].ownerDocument, view = owner.defaultView;
+      let state = maskLayers.get(key);
+      if (!state) {
+        const anchor = key === maskSampleText ? maskSample : spans[0].closest('.mes') || owner.body;
+        if (view.getComputedStyle(anchor).position === 'static') {
+          maskAnchors.set(anchor, { value: anchor.style.getPropertyValue('position'), priority: anchor.style.getPropertyPriority('position') });
+          anchor.style.setProperty('position', 'relative', 'important');
+        }
+        const svg = owner.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.classList.add(key === maskSampleText ? 'tsd-mask-preview-layer' : 'tsd-mask-layer');
+        svg.setAttribute('aria-hidden', 'true');
+        // The browser scrolls this layer with its message, even between script frames.
+        svg.style.cssText = 'position:absolute!important;left:0!important;top:0!important;width:1px!important;height:1px!important;display:block!important;pointer-events:none!important;overflow:visible!important;z-index:1!important';
+        anchor.append(svg); state = { svg, anchor, signature: '' }; maskLayers.set(key, state);
+      }
+      const origin = state.svg.getBoundingClientRect();
+      const glyphs = [], lines = [];
+      for (const span of spans) {
+        const css = view.getComputedStyle(span);
+        if (css.visibility !== 'visible' || !span.getClientRects().length) continue;
+        const walker = owner.createTreeWalker(span, 4);
+        for (let node; (node = walker.nextNode());) {
+          let offset = 0;
+          for (const char of node.data) {
+            const range = owner.createRange(); range.setStart(node, offset); offset += char.length; range.setEnd(node, offset);
+            const rect = range.getBoundingClientRect();
+            if (!rect.width || !rect.height || /[\r\n]/.test(char)) continue;
+            const glyph = { char, x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height,
+              ink: span.style.getPropertyValue('--tsd-mask-ink'), font: css.font, size: parseFloat(css.fontSize) };
+            glyphs.push(glyph);
+            const center = glyph.y + rect.height / 2;
+            let line = lines.find(l => Math.abs(l.center - center) < Math.min(l.height, rect.height) * .4);
+            if (!line) { line = { x: glyph.x, right: glyph.x + rect.width, y: glyph.y, height: rect.height, center, ink: glyph.ink, glyphs: [] }; lines.push(line); }
+            else { line.x = Math.min(line.x, glyph.x); line.right = Math.max(line.right, glyph.x + rect.width); }
+            line.glyphs.push(glyph);
+          }
+        }
+      }
+      const signature = JSON.stringify([entry.id, config.maskStrength, glyphs]);
+      if (state.signature === signature) continue;
+      state.signature = signature;
+      const svg = state.svg; svg.replaceChildren();
+      const create = (tag, attrs, parent = svg) => {
+        const el = owner.createElementNS(svg.namespaceURI, tag);
+        for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+        parent.append(el); return el;
+      };
+      const s = config.maskStrength / 100, id = `tsd-mask-${uid()}`;
+      const defs = create('defs', {});
+      const filter = create('filter', { id, x: '-50%', y: '-100%', width: '200%', height: '300%', 'color-interpolation-filters': 'sRGB' }, defs);
+      const horizontal = entry.id === 'horizontal';
+      const radius = entry.id === 'blur' ? .8 + s * 5.2 : entry.id === 'faded-blur' ? 1 + s * 5.5 : 2.5 + s * 6.5;
+      create('feGaussianBlur', { stdDeviation: horizontal ? `${1 + s * 7.5} ${.2 + s * .8}` : radius }, filter);
+      if (entry.id === 'faded-blur') create('feColorMatrix', { type: 'saturate', values: 1 - s * .9 }, filter);
+      const inkGroup = create('g', { filter: `url(#${id})`, opacity: entry.id === 'faded-blur' ? .85 - s * .52 : 1 });
+      if (entry.id !== 'frost') for (const glyph of glyphs) {
+        const text = create('text', { x: glyph.x, y: glyph.y + glyph.height / 2, 'dominant-baseline': 'central', fill: glyph.ink,
+          textLength: glyph.width, lengthAdjust: 'spacingAndGlyphs', 'xml:space': 'preserve' }, inkGroup);
+        text.style.font = glyph.font; text.style.letterSpacing = '0'; text.textContent = glyph.char;
+      }
+      for (const line of lines) {
+        if (entry.id !== 'frost') continue;
+        const height = line.height * .8, y = line.center - height / 2;
+        const padding = line.height * .16, x = line.x - padding, stripWidth = line.right - line.x + padding * 2;
+        const gradientId = `${id}-${lines.indexOf(line)}`;
+        const gradient = create('linearGradient', { id: gradientId, x1: '0', y1: '0', x2: '0', y2: '1' }, defs);
+        for (const [offset, opacity] of [[0,0],[.22,.04+s*.46],[.5,.06+s*.54],[.78,.04+s*.46],[1,0]]) {
+          create('stop', { offset, 'stop-color': 'white', 'stop-opacity': opacity }, gradient);
+        }
+        const maskId = `${gradientId}-fade`;
+        const mask = create('mask', { id: maskId, maskUnits: 'userSpaceOnUse', x, y, width: stripWidth, height, 'mask-type': 'alpha' }, defs);
+        create('rect', { x, y, width: stripWidth, height, fill: `url(#${gradientId})` }, mask);
+        const colorsId = `${gradientId}-colors`;
+        const colors = create('linearGradient', { id: colorsId, gradientUnits: 'userSpaceOnUse', x1: line.x, x2: line.right, y1: 0, y2: 0 }, defs);
+        // Preserve each text run's color without splitting the continuous outer strip.
+        const runs = [];
+        for (const glyph of [...line.glyphs].sort((a, b) => a.x - b.x)) {
+          const last = runs[runs.length - 1];
+          if (last?.ink === glyph.ink) last.right = Math.max(last.right, glyph.x + glyph.width);
+          else runs.push({ x: glyph.x, right: glyph.x + glyph.width, ink: glyph.ink });
+        }
+        for (let i = 0; i < runs.length; i++) {
+          const run = runs[i], width = line.right - line.x;
+          const left = i ? Math.max(line.x, run.x - 2) : line.x;
+          const right = i < runs.length - 1 ? Math.min(line.right, run.right - 2) : line.right;
+          create('stop', { offset: (left - line.x) / width, 'stop-color': run.ink }, colors);
+          create('stop', { offset: Math.max(left - line.x, right - line.x) / width, 'stop-color': run.ink }, colors);
+        }
+        create('rect', { 'data-mask-line': '', x, y, width: stripWidth, height, rx: 3, fill: `url(#${colorsId})`, mask: `url(#${maskId})` });
+      }
+    }
+  }
+  function removeMasks(group) {
+    // Moving text out of a wrapper can collapse a live Range; restore its endpoints.
+    const selections = new Map();
+    for (const owner of new Set([doc, ...[...masks.keys()].map(span => span.ownerDocument)])) {
+      const s = owner.getSelection();
+      if (s?.rangeCount && !s.isCollapsed) selections.set(owner, [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset]);
+    }
+    for (const [span, key] of masks) {
+      if (group && key !== group) continue;
+      if (span.parentNode) span.replaceWith(...span.childNodes);
+      masks.delete(span);
+    }
+    for (const [owner, [a, ao, f, fo]] of selections) {
+      if (a?.isConnected && f?.isConnected) {
+        try { owner.getSelection().setBaseAndExtent(a, ao, f, fo); } catch {}
+      }
+    }
+    renderMaskLayers(); schedule();
+  }
+  function maskClick(event) {
+    const span = event.target.closest?.('.tsd-mask'), group = masks.get(span);
+    if (!group || !span.ownerDocument.getSelection()?.isCollapsed) return;
+    event.preventDefault(); event.stopPropagation(); removeMasks(group);
+  }
+  listen(doc, 'click', maskClick, true);
+  function frameConnected(owner) {
+    try {
+      let current = owner;
+      while (current !== doc) {
+        const frame = current.defaultView?.frameElement;
+        if (!frame?.isConnected || frame.contentDocument !== current) return false;
+        if (frame.ownerDocument === doc) return !!frame.closest('#chat .mes[mesid]');
+        current = frame.ownerDocument;
+      }
+      return true;
+    } catch { return false; }
+  }
+  function scanFrames() {
+    const found = new Set();
+    function scan(owner) {
+      for (const frame of owner.querySelectorAll(owner === doc ? '#chat .mes[mesid] iframe' : 'iframe')) {
+        try {
+          const child = frame.contentDocument;
+          if (!child?.body || found.has(child)) continue;
+          found.add(child);
+          if (!frameDocuments.has(child)) {
+            const css = child.createElement('style'); css.id = 'tsd-mask-style'; css.textContent = maskCSS; child.head.append(css);
+            const selected = () => { selectionDocument = child; schedule(); };
+            const scrolled = () => schedule();
+            child.addEventListener('selectionchange', selected);
+            child.addEventListener('click', maskClick, true);
+            child.addEventListener('scroll', scrolled, true);
+            child.defaultView.addEventListener('resize', scrolled);
+            frameDocuments.set(child, () => {
+              child.removeEventListener('selectionchange', selected); child.removeEventListener('click', maskClick, true);
+              child.removeEventListener('scroll', scrolled, true); child.defaultView?.removeEventListener('resize', scrolled); css.remove();
+            });
+          }
+          scan(child);
+        } catch { /* Inaccessible frames have their own browser security boundary. */ }
+      }
+    }
+    scan(doc);
+    for (const [owner, release] of frameDocuments) if (!found.has(owner)) {
+      release(); frameDocuments.delete(owner);
+      if (selectionDocument === owner) selectionDocument = doc;
+    }
+    for (const span of masks.keys()) if (!span.isConnected || !frameConnected(span.ownerDocument)) masks.delete(span);
+  }
+  const frameScanTimer = host.setInterval(scanFrames, 900);
+  scanFrames();
+  function readMaskSelection() {
+    const owner = selectionDocument;
+    if (!frameConnected(owner)) return null;
+    const selection = owner.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
+    const range = selection.getRangeAt(0);
+    const element = node => node.nodeType === 1 ? node : node.parentElement;
+    const start = element(range.startContainer), end = element(range.endContainer);
+    const excluded = 'input,textarea,select,button,[contenteditable]:not([contenteditable="false"]),script,style';
+    if (start?.closest(excluded) || end?.closest(excluded) || !range.toString().trim()) return null;
+    const area = owner === doc ? areaOf(range.startContainer) : owner.body;
+    if (!area || !area.contains(range.endContainer) || area.closest('.tsd-source-hidden')) return null;
+    if (owner === doc && !area.closest('#chat .mes[mesid]')) return null;
+    return { area, owner, range: range.cloneRange(), maskOnly: true };
+  }
+  function hostRect(rect, owner) {
+    let left = rect.left, top = rect.top, width = rect.width, height = rect.height;
+    while (owner !== doc) {
+      const frame = owner.defaultView.frameElement, bounds = frame.getBoundingClientRect();
+      const sx = bounds.width / (frame.offsetWidth || bounds.width), sy = bounds.height / (frame.offsetHeight || bounds.height);
+      left = bounds.left + (frame.clientLeft + left) * sx; top = bounds.top + (frame.clientTop + top) * sy;
+      width *= sx; height *= sy; owner = frame.ownerDocument;
+    }
+    return { left, top, right: left + width, bottom: top + height, width, height };
+  }
+  listen(maskButton, 'click', () => {
+    const p = readMaskSelection();
+    if (!p || blocked() || !config.maskEnabled) return;
+    const { owner, area, range } = p, group = Symbol('mask'), parts = [];
+    const walker = owner.createTreeWalker(area, 4);
+    for (let node; (node = walker.nextNode());) {
+      if (!range.intersectsNode(node) || !node.length || node.parentElement.closest('.tsd-mask,svg,script,style,textarea,input,button,select,[hidden],[contenteditable]:not([contenteditable="false"])')) continue;
+      const a = node === range.startContainer ? range.startOffset : 0, b = node === range.endContainer ? range.endOffset : node.length;
+      const css = owner.defaultView.getComputedStyle(node.parentElement);
+      if (b > a && css.visibility === 'visible' && node.parentElement.getClientRects().length) parts.push({ node, a, b });
+    }
+    for (const { node, a, b } of parts.reverse()) {
+      const color = owner.defaultView.getComputedStyle(node.parentElement).color;
+      if (b < node.length) node.splitText(b);
+      const text = a ? node.splitText(a) : node;
+      const span = owner.createElement('span'); span.className = 'tsd-mask'; span.title = '点击解除这组打码';
+      span.style.setProperty('--tsd-mask-ink', color);
+      // Inline priority keeps theme text and background rules from exposing glyphs.
+      span.style.setProperty('color', 'transparent', 'important');
+      span.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+      applyMaskStrength(span);
+      text.replaceWith(span); span.append(text); masks.set(span, group);
+    }
+    owner.getSelection()?.removeAllRanges(); clearSelection(); renderMaskLayers(); schedule();
+  });
+  listen(clearMasksButton, 'click', () => {
+    removeMasks(); clearSelection(); toolbar.hidden = true; schedule();
+  });
   function readSelection() {
     const selection = host.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
@@ -1027,6 +1762,7 @@
   }
   function clearSelection() { endpointMemory = null; host.getSelection()?.removeAllRanges(); picked = null; }
   function captureEditableSelection() {
+    removeMasks();
     const p = captureSelection();
     if (!p || blocked()) return null;
     if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return null; }
@@ -1055,6 +1791,7 @@
     }
   }
   function restoreRaw(id, returnPosition = false) {
+    removeMasks();
     const views = id === undefined ? [...rawViews.values()] : [rawViews.get(id)].filter(Boolean);
     if (!views.length) return;
     const readingPosition = returnPosition ? captureReadingPosition() : null;
@@ -1066,6 +1803,7 @@
     preserveReadingPosition(readingPosition);
   }
   function showRaw(p) {
+    removeMasks();
     const source = p.area;
     const text = doc.createElement('div'); text.className = 'tsd-raw'; text.textContent = p.text;
     const typography = host.getComputedStyle(source);
@@ -1175,7 +1913,7 @@
     if (busy) return;
     pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule();
   }
-  function reset() { cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
+  function reset() { if (editPosition && (context().getCurrentChatId?.() ?? context().chatId) !== editPosition.contextId) releaseEditPosition(); removeMasks(); cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
   let avoidanceTimer = 0;
   function placeToolbar(preferred, v, element = toolbar, selectedRects = []) {
     const bounds = element.getBoundingClientRect(), width = bounds.width, height = bounds.height;
@@ -1225,6 +1963,8 @@
   function update() {
     frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; if (disposed) return;
     try {
+      renderMaskLayers();
+      if (inlineEdit) { layoutOverlays(); toolbar.hidden = floating.hidden = true; return; }
       trash.hidden = !config.deleteEnabled; replace.hidden = !config.replaceEnabled; pencil.hidden = !config.editEnabled;
       eye.hidden = config.persistentEye;
       if (floating.parentElement?.classList.contains('captured-balls-container')) {
@@ -1250,9 +1990,17 @@
         if (panelMode === 'replace' && !busy) avoidanceTimer = host.setTimeout(schedule, 350);
         return;
       }
-      picked = readSelection();
+      const maskSelection = readMaskSelection();
+      picked = selectionDocument === doc ? readSelection() || maskSelection : maskSelection;
+      const maskOnly = !!picked?.maskOnly;
+      eye.hidden = config.persistentEye || maskOnly;
+      trash.hidden = !config.deleteEnabled || maskOnly;
+      replace.hidden = !config.replaceEnabled || maskOnly;
+      pencil.hidden = !config.editEnabled || maskOnly;
+      maskButton.hidden = !maskSelection || !config.maskEnabled;
+      clearMasksButton.hidden = !masks.size;
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
-      toolbar.hidden = !picked || (eye.hidden && trash.hidden && replace.hidden && pencil.hidden);
+      toolbar.hidden = !picked || [eye, trash, replace, pencil, maskButton, clearMasksButton].every(button => button.hidden);
       const s = host.getSelection();
       const hasSelection = s && !s.isCollapsed && s.rangeCount > 0;
       const target = config.persistentEye ? visibleFloor() : null;
@@ -1260,10 +2008,11 @@
       if (!floating.hidden) setEyeState(floating, !!raw, true);
       if (picked) {
         const isRaw = rawViews.get(picked.id)?.preview === picked.area;
-        setEyeState(eye, isRaw);
+        if (!maskOnly) setEyeState(eye, isRaw);
         const tail = picked.range.cloneRange(); tail.collapse(false);
         let rect = tail.getBoundingClientRect();
         if (!rect.height) { const rects = picked.range.getClientRects(); rect = rects[rects.length - 1]; }
+        if (rect && picked.owner && picked.owner !== doc) rect = hostRect(rect, picked.owner);
         if (!rect) { hiddenReason = '选区没有坐标'; toolbar.hidden = true; }
         const v = viewport();
         if (rect && (rect.bottom < v.top || rect.top > v.top + v.height)) { hiddenReason = '选区末尾在屏幕外'; toolbar.hidden = true; }
@@ -1291,11 +2040,18 @@
   function cancelInlineEdit() {
     const edit = inlineEdit;
     if (!edit) return;
+    if (editPosition) {
+      const rect = edit.input.getBoundingClientRect();
+      editPosition.target = rect.bottom - viewport().top;
+      editPosition.inRow = rect.bottom - editPosition.row.getBoundingClientRect().top;
+      editPosition.closing = true;
+    }
     inlineEdit = null;
-    host.clearTimeout(inlineVisibilityTimer); inlineVisibilityTimer = 0; inlineSettleUntil = 0;
+    editOrigin.remove();
     edit.container.replaceChildren(...edit.original);
     inlineActions.hidden = inlineFrame.hidden = true;
-    clearSelection(); schedule();
+    clearSelection();
+    if (editPosition) editPosition.changed(); else schedule();
   }
   listen(pencil, 'click', () => {
     if (!config.editEnabled) return;
@@ -1308,6 +2064,7 @@
       while (node !== container) { path.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes, node)); node = node.parentNode; }
       return path;
     };
+    beginEditPosition(p);
     const startPath = pathTo(range.startContainer), endPath = pathTo(range.endContainer);
     const startOffset = range.startOffset, endOffset = range.endOffset;
     const original = [...container.childNodes];
@@ -1319,17 +2076,19 @@
     input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
     input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
     input.textContent = p.selected;
-    range.insertNode(input);
+    const wrap = doc.createElement('span'); wrap.style.position = 'relative';
+    wrap.append(input, editOrigin); range.insertNode(wrap);
     inlineEdit = { p, container, original, input };
     inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
+    editPosition?.align();
     input.focus({ preventScroll: true });
     const selection = host.getSelection(), caret = doc.createRange();
     caret.selectNodeContents(input); caret.collapse(false); selection.removeAllRanges(); selection.addRange(caret);
-    settleInlineViewport(); layoutOverlays(); schedule();
+    editPosition?.align(); layoutOverlays(); schedule();
   });
   listen(inlineActions, 'pointerdown', e => e.preventDefault());
   listen(inlineCancel, 'click', cancelInlineEdit);
-  listen(doc, 'input', e => { if (inlineEdit?.input === e.target) { revealInlineCaret(); schedule(); } });
+  listen(doc, 'input', e => { if (inlineEdit?.input === e.target) schedule(); });
   listen(doc, 'keydown', e => {
     if (inlineEdit && e.key === 'Escape' && !busy) { e.preventDefault(); cancelInlineEdit(); }
   });
@@ -1341,15 +2100,18 @@
     if (!sameSnapshot(p, snapshot(p.id))) {
       cancelInlineEdit(); notify('消息或聊天已变化，已取消编辑，请重新选择。'); return;
     }
+    const position = editPosition;
+    if (position && value !== p.selected) position.saving = true;
     cancelInlineEdit();
     if (value === p.selected) return;
     busy = true;
     try {
       await saveEditedMessage(p, p.text.slice(0, p.start) + value + p.text.slice(p.end));
     } catch (error) { console.error('[Selection Helper]', error); notify('编辑或保存失败，请核对消息后再试。'); }
-    finally { busy = false; schedule(); }
+    finally { if (editPosition === position && position) { position.saving = false; position.changed(); } busy = false; schedule(); }
   });
   listen(eye, 'click', () => {
+    removeMasks();
     const p = captureSelection();
     if (!p || blocked() || !sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return; }
     if (rawViews.get(p.id)?.preview === p.area) { restoreRaw(p.id, true); schedule(); return; }
@@ -1378,6 +2140,7 @@
     const p = captureEditableSelection();
     if (!p) return;
     pending = p; preview.textContent = p.text.slice(p.start, p.end);
+    if (!config.deleteConfirm) { commitDelete(); return; }
     overlay.hidden = false; toolbar.hidden = floating.hidden = true;
     layoutOverlays();
     // Focus only a button, never an input, so the keyboard stays closed.
@@ -1406,7 +2169,7 @@
     if (e.key === 'Escape') { e.preventDefault(); closeConfirm(); }
     if (e.key === 'Tab') { e.preventDefault(); (doc.activeElement === cancel ? accept : cancel).focus(); }
   });
-  listen(accept, 'click', async () => {
+  async function commitDelete() {
     const p = pending;
     if (!p || busy) return;
     if (blocked() || !sameSnapshot(p, snapshot(p.id))) { closeConfirm(); notify('消息或聊天已变化，已取消删除，请重新选择。'); return; }
@@ -1420,7 +2183,8 @@
       await saveEditedMessage(p, next);
     } catch (e) { console.error('[Selection Delete]', e); notify('删除或保存失败，请核对消息并刷新后再试。'); }
     finally { busy = false; pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule(); }
-  });
+  }
+  listen(accept, 'click', commitDelete);
   listen(floating, 'pointerdown', e => {
     if (floatingManagedExternally()) { suppressClick = false; return; }
     if (e.button !== 0) return;
@@ -1440,6 +2204,7 @@
   listen(floating, 'click', () => {
     if (suppressClick) { suppressClick = false; return; }
     if (blocked() || pending || panelMode) return;
+    removeMasks();
     if (!config.persistentEye) { restoreRaw(undefined, true); schedule(); return; }
     if (raw) { restoreRaw(undefined, true); schedule(); return; }
     const target = visibleFloor();
@@ -1452,19 +2217,13 @@
     preserveReadingPosition(readingPosition);
     schedule();
   });
-  listen(doc, 'selectionchange', () => { protectEndpoints(); schedule(); });
-  listen(doc, 'scroll', () => { endpointScrollAt = Date.now(); schedule(); }, { capture: true, passive: true });
-  listen(doc, 'scroll', () => {
-    if (inlineEdit && Date.now() < inlineSettleUntil && !inlineVisibilityTimer) checkInlineViewport();
-  }, { capture: true, passive: true });
-  listen(host, 'resize', () => { settleInlineViewport(); schedule(); });
+  listen(doc, 'selectionchange', () => { if (!inlineEdit) { selectionDocument = doc; protectEndpoints(); schedule(); } });
+  listen(doc, 'scroll', () => { if (!inlineEdit) { endpointScrollAt = Date.now(); schedule(); } }, { capture: true, passive: true });
+  const editViewportChanged = () => { if (editPosition) editPosition.changed(); else schedule(); };
+  listen(host, 'resize', editViewportChanged);
   if (host.visualViewport) {
-    const viewportChanged = () => { settleInlineViewport(); schedule(); };
-    listen(host.visualViewport, 'resize', viewportChanged);
-    listen(host.visualViewport, 'scroll', () => {
-      if (Date.now() < inlineSettleUntil) revealInlineCaret();
-      schedule();
-    });
+    listen(host.visualViewport, 'resize', editViewportChanged);
+    listen(host.visualViewport, 'scroll', editViewportChanged);
   }
   const c = context();
   function onEvent(name, fn) {
@@ -1482,7 +2241,10 @@
   for (const name of ['CHAT_CHANGED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_EDITED', 'MESSAGE_UPDATED']) onEvent(name, reset);
   function cleanup() {
     if (disposed) return;
-    cancelInlineEdit();
+    removeMasks(); host.clearInterval(frameScanTimer);
+    for (const { svg } of maskLayers.values()) svg.remove(); maskLayers.clear();
+    for (const release of frameDocuments.values()) release(); frameDocuments.clear();
+    releaseEditPosition(); cancelInlineEdit(); editOrigin.remove();
     disposed = true; restoreRaw(); off.forEach(fn => { try { fn(); } catch {} }); nodes.forEach(el => el.remove());
     host.cancelAnimationFrame(frame); host.clearTimeout(noticeTimer); host.clearTimeout(avoidanceTimer);
   }
@@ -1503,6 +2265,7 @@
   cleanup.inspect = () => ({ reason: hiddenReason, generating, busy, pending: !!pending, hidden: toolbar.hidden,
     framePending: !!frame, lastGenerationEvent, error: updateError });
   listen(doc, 'visibilitychange', schedule);
+  void checkUpdates();
   schedule();
   return cleanup;
   }
