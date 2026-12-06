@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.28 | by M61
+/* 选中文字助手 v1.1.24-dev.29 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.28', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.29', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -426,7 +426,7 @@
     #tsd-notice{position:fixed;z-index:2147483200;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:6px;padding:10px 14px;width:max-content;min-width:0;overflow:auto;overflow-wrap:anywhere;white-space:normal;font-size:14px;line-height:1.5;pointer-events:none}
     #tsd-panel{position:fixed;z-index:2147483100;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#0009;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));color:var(--SmartThemeBodyColor,#eee);font:16px/1.5 system-ui,sans-serif;letter-spacing:0}
     #tsd-panel *{box-sizing:border-box;letter-spacing:0;min-width:0}
-    #tsd-panel-dialog{width:480px;max-width:100%;max-height:100%;display:flex;flex-direction:column;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:8px;overflow:hidden}
+    #tsd-panel-dialog{width:400px;max-width:100%;max-height:100%;display:flex;flex-direction:column;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:8px;overflow:hidden}
     #tsd-panel header{display:flex;align-items:center;gap:8px;padding:12px 16px;flex:none;border-bottom:1px solid var(--SmartThemeBorderColor,#777)}
     #tsd-panel h3{font-size:18px;line-height:1.4;margin:0;flex:1;overflow-wrap:anywhere;color:inherit}
     #tsd-panel-title-copy{display:inline}
@@ -514,9 +514,9 @@
     #tsd-panel header{padding:12px 16px;border-bottom-color:var(--tsd-line)}
     #tsd-panel .tsd-icon{border-radius:50%}
     #tsd-panel button:hover:not(:disabled){background:var(--tsd-hover)}
-    #tsd-toggles{padding:4px 0 16px;border:0;margin-bottom:4px}
+    #tsd-toggles{padding:4px 0 8px;border:0;margin-bottom:0}
     #tsd-toggles h4,#tsd-phrases-heading{margin:8px 0;font-size:13px;font-weight:500;color:var(--tsd-text)}
-    #tsd-toggles label{position:relative;min-height:52px;padding:4px 2px;gap:16px}
+    #tsd-toggles label{position:relative;min-height:40px;padding:4px 2px;gap:12px}
     #tsd-toggles .tsd-feature-name{display:flex;align-items:center;gap:12px;min-width:0;line-height:1.5}
     #tsd-toggles .tsd-feature-name i{width:18px;flex:none;text-align:center;opacity:.75}
     #tsd-toggles label+label{border-top:1px solid var(--tsd-line)}
@@ -533,11 +533,11 @@
     #tsd-mask-appearance[open]>#tsd-mask-summary::after{transform:rotate(225deg);margin-bottom:-3px}
     #tsd-mask-summary:focus-visible{outline:2px solid var(--tsd-text);outline-offset:2px;border-radius:8px}
     #tsd-mask-summary-value{margin-left:auto;min-width:0;text-align:right;font-size:12px;opacity:.65;overflow-wrap:anywhere}
-    #tsd-mask-body{padding:4px 12px 12px}
-    #tsd-mask-style-row{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 10px}
+    #tsd-mask-body{padding:4px 10px 8px}
+    #tsd-mask-style-row{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 6px}
     #tsd-mask-style-row button{flex:none;max-width:100%;min-height:32px;margin:0;padding:5px 12px;border:1px solid var(--tsd-border);border-radius:99px;color:var(--tsd-text);background:transparent;font:inherit;font-size:13px;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
     #tsd-mask-style-row button[aria-pressed=true]{background:var(--tsd-active);border-color:color-mix(in srgb,var(--tsd-text) 40%,transparent)}
-    #tsd-mask-sample{padding:14px 12px;margin:6px 0 8px;border:1px solid var(--tsd-line);border-radius:6px;background:var(--tsd-veil);font-size:15px;line-height:1.8;overflow-wrap:anywhere;user-select:none}
+    #tsd-mask-sample{padding:10px;margin:6px 0;border:1px solid var(--tsd-line);border-radius:6px;background:var(--tsd-veil);font-size:14px;line-height:1.8;overflow-wrap:anywhere;user-select:none}
     #tsd-mask-sample-caption{display:block;font-size:12px;opacity:.7;margin-bottom:6px}
     #tsd-mask-options{display:flex;align-items:center;gap:12px;margin:0;padding:4px 2px}
     #tsd-mask-options label{flex:none;margin:0;font-size:14px;white-space:nowrap}
@@ -651,8 +651,10 @@
   const maskOptions = make('div', 'tsd-mask-options', maskBody);
   const maskSample = make('div', 'tsd-mask-sample', maskBody);
   make('span', 'tsd-mask-sample-caption', maskSample).textContent = '效果预览';
+  maskSample.append(doc.createTextNode('窗外的雨渐渐停了，她合上手里的书，'));
   const maskSampleText = make('span', '', maskSample); maskSampleText.className = 'tsd-mask-preview';
-  maskSampleText.textContent = '窗外的雨渐渐停了，她合上手里的书，抬头望向透过云层的微光。远处传来轻轻的脚步声，一句尚未说出口的话，藏在这段安静的时光里。';
+  maskSampleText.textContent = '抬头望向透过云层的微光。远处传来轻轻的脚步声，一句尚未说出口的话，';
+  maskSample.append(doc.createTextNode('藏在这段安静的时光里。'));
   const maskLabel = make('label', '', maskOptions); maskLabel.htmlFor = 'tsd-mask-strength';
   maskLabel.textContent = '浓淡';
   const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
@@ -769,7 +771,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   /* RELEASE_NOTES_START */
-  const releases = [["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
+  const releases = [["v1.1.24-dev.29",["预览改为同一段文字中部分打码、部分保持原样，方便对比。","收窄设置面板并缩短开关行高、样式间距及预览留白。"]],["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
   [
     "v1.1.24-dev.24",
     [
