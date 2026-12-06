@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.27 | by M61
+/* 选中文字助手 v1.1.24-dev.28 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.27', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.28', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -587,7 +587,7 @@
   const replace = iconButton('tsd-replace', '替换选中文字', 'fa-right-left', toolbar);
   const pencil = iconButton('tsd-inline-edit', '编辑选中文字', 'fa-pen', toolbar);
   const maskButton = iconButton('tsd-mask', '模糊打码', 'fa-smog', toolbar);
-  const clearMasksButton = iconButton('tsd-clear-masks', '清除全部打码', 'fa-broom', toolbar);
+  const clearMasksButton = iconButton('tsd-clear-masks', '清除全部打码', 'fa-eraser', toolbar);
   const editOrigin = doc.createElement('span'); editOrigin.id = 'tsd-edit-origin';
   const inlineFrame = make('span', 'tsd-inline-frame', editOrigin); inlineFrame.hidden = true; inlineFrame.setAttribute('aria-hidden', 'true');
   const inlineActions = make('span', 'tsd-inline-actions', editOrigin); inlineActions.hidden = true;
@@ -652,7 +652,7 @@
   const maskSample = make('div', 'tsd-mask-sample', maskBody);
   make('span', 'tsd-mask-sample-caption', maskSample).textContent = '效果预览';
   const maskSampleText = make('span', '', maskSample); maskSampleText.className = 'tsd-mask-preview';
-  maskSampleText.textContent = '这是一段打码示例文字。';
+  maskSampleText.textContent = '窗外的雨渐渐停了，她合上手里的书，抬头望向透过云层的微光。远处传来轻轻的脚步声，一句尚未说出口的话，藏在这段安静的时光里。';
   const maskLabel = make('label', '', maskOptions); maskLabel.htmlFor = 'tsd-mask-strength';
   maskLabel.textContent = '浓淡';
   const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
@@ -769,7 +769,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   /* RELEASE_NOTES_START */
-  const releases = [["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
+  const releases = [["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
   [
     "v1.1.24-dev.24",
     [
@@ -1726,7 +1726,9 @@
     }
     owner.getSelection()?.removeAllRanges(); clearSelection(); renderMaskLayers(); schedule();
   });
-  listen(clearMasksButton, 'click', () => removeMasks());
+  listen(clearMasksButton, 'click', () => {
+    removeMasks(); clearSelection(); toolbar.hidden = true; schedule();
+  });
   function readSelection() {
     const selection = host.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
