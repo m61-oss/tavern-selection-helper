@@ -1,10 +1,17 @@
 import { runSelectionHelper } from './core.mjs';
 import { createNativeAdapter } from './native-adapter.mjs';
+import { createExtensionUpdater } from './extension-updater.mjs';
 
 const context = () => window.SillyTavern.getContext();
 runSelectionHelper({
   kind: 'extension',
   ...createNativeAdapter(context),
+  updater: createExtensionUpdater({
+    moduleUrl: import.meta.url,
+    getExtensionTypes: async () => (await import('/scripts/extensions.js')).extensionTypes,
+    getHeaders: () => context().getRequestHeaders(),
+    fetch: (...args) => window.fetch(...args),
+  }),
   registerSettings(open) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -46,10 +53,5 @@ runSelectionHelper({
       observer.disconnect(); button.remove(); group.remove();
       if (fallback && !fallback.children.length) fallback.remove();
     };
-  },
-  openUpdateManager() {
-    const button = document.getElementById('extensions_details');
-    if (button) button.click();
-    window.toastr?.info('请在酒馆扩展管理中更新选中文字助手，更新后刷新页面生效。');
   },
 });

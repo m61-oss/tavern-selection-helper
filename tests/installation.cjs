@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'selection-helper.js'), 'utf8');
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.html'), 'utf8');
 const server = http.createServer((req, res) => {
-  const name = req.url.split('?')[0];
+  const name = req.url.split('?')[0].replace('/scripts/extensions/third-party/fixture/', '/');
   if (name === '/') { res.setHeader('Content-Type', 'text/html'); return res.end(fixture); }
   const file = path.join(root, name);
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) { res.statusCode = 404; return res.end(); }
@@ -26,6 +26,18 @@ const server = http.createServer((req, res) => {
       page.on('pageerror', e => { errors.push(e.message); console.error(order, e.message); });
       await page.route('https://api.github.com/**', route => route.fulfill({ json: { sha: 'a'.repeat(40) } }));
       await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: source }));
+      await page.route('https://raw.githubusercontent.com/**', route => route.fulfill({ body: source }));
+      await page.route('**/scripts/extensions.js', route => route.fulfill({ contentType: 'text/javascript', body: 'export const extensionTypes = { "third-party/fixture": "local" };' }));
+      let updateRequests = 0;
+      await page.route('**/api/extensions/version', route => {
+        assert.deepEqual(route.request().postDataJSON(), { extensionName: '/fixture', global: false });
+        return route.fulfill({ json: { isUpToDate: false, currentBranchName: 'installed-branch', remoteUrl: 'https://github.com/m61-oss/tavern-selection-helper.git' } });
+      });
+      await page.route('**/api/extensions/update', route => {
+        updateRequests++;
+        if (updateRequests === 1) return route.fulfill({ status: 500, body: 'temporary failure' });
+        return route.fulfill({ json: { isUpToDate: false } });
+      });
       await page.goto(`http://127.0.0.1:${server.address().port}/`);
       await page.evaluate((nativeOnly) => {
         const original = SillyTavern.getContext;
@@ -35,6 +47,7 @@ const server = http.createServer((req, res) => {
         window.persistedSettings = settings;
         SillyTavern.getContext = () => ({ ...original(), extensionSettings: settings,
           saveSettingsDebounced: () => {}, saveChat: async () => { saves++; },
+          getRequestHeaders: () => ({ 'X-CSRF-Token': 'fixture-token' }),
           updateMessageBlock: id => render(id),
           eventSource: { ...original().eventSource, emit: async (e, ...args) => window.emit(e, ...args) },
         });
@@ -56,7 +69,7 @@ const server = http.createServer((req, res) => {
             window.setChatMessages = delayedHelper.setChatMessages;
           });
         }
-        else await page.evaluate(() => import('/src/extension-entry.mjs'));
+        else await page.evaluate(() => import('/scripts/extensions/third-party/fixture/src/extension-entry.mjs'));
       }
       const expected = order.includes('extension') ? 'extension' : 'script';
       await page.waitForFunction(() => window.__tavernSelectionDeleteV1?.status.phase === 'mounted');
@@ -82,12 +95,17 @@ const server = http.createServer((req, res) => {
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留分组'));
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留短语'));
       if (expected === 'extension') {
-        await page.evaluate(() => document.getElementById('extensions_details').onclick = () => { window.updateManagerOpened = true; });
         await page.locator('#tsd-panel-version').click();
+        await page.waitForFunction(() => !document.getElementById('tsd-update-install').disabled);
         await page.locator('#tsd-update-install').click();
-        assert.equal(await page.evaluate(() => window.updateManagerOpened), true);
-        assert.equal(await page.locator('#tsd-panel').evaluate(el => el.hidden), true);
-        await page.locator('#m61-selection-helper-settings').click();
+        await page.waitForFunction(() => document.getElementById('tsd-update-status').textContent.includes('可以重试'));
+        assert.equal(await page.locator('#tsd-update-install').isDisabled(), false);
+        await page.locator('#tsd-update-install').click();
+        await page.waitForFunction(() => document.getElementById('tsd-update-status').textContent.includes('更新完成'));
+        assert.equal(updateRequests, 2);
+        assert.equal(await page.locator('#tsd-panel').evaluate(el => el.hidden), false);
+        assert.equal(await page.locator('#tsd-update-install').isDisabled(), true);
+        assert.equal(await page.locator('#tsd-update-check').isDisabled(), true);
       }
       await page.locator('#tsd-panel-close').click();
       await page.locator('.mes[mesid="2"] .mes_text').scrollIntoViewIfNeeded();
@@ -103,7 +121,7 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.locator('#tsd-toolbar').count(), 0);
       assert.equal(await page.locator('#m61-selection-helper-settings').count(), 0);
       await page.close();
-      console.log(`PASS ${order}: shared settings, single instance, deletion/save, cleanup${expected === 'extension' ? ', native update manager' : ''}`);
+      console.log(`PASS ${order}: shared settings, single instance, deletion/save, cleanup${expected === 'extension' ? ', in-panel native update' : ''}`);
     }
   } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => server.close());
