@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.12 | by M61
+/* 选中文字助手 v1.1.24-dev.13 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.12', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.13', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -278,8 +278,6 @@
     id: 'blur', name: '高斯柔焦', control: '模糊程度', overlay: true,
   }, {
     id: 'faded-blur', name: '浅雾消隐', control: '雾化程度', overlay: true,
-  }, {
-    id: 'slim-dew', name: '液态细条', control: '雾化程度', overlay: true,
   }];
   let config;
   try {
@@ -1207,6 +1205,7 @@
   // Keep original text in flow; draw the visual effect per line in a separate,
   // non-interactive SVG so inline formatting cannot split a continuous strip.
   const maskLayers = new Map();
+  const maskAnchors = new Map();
   function renderMaskLayers() {
     const entry = maskStyles.find(s => s.id === config.maskStyle) || maskStyles[0];
     const groups = new Map();
@@ -1218,9 +1217,29 @@
     for (const [key, state] of maskLayers) if (!entry.overlay || !groups.has(key)) {
       state.svg.remove(); maskLayers.delete(key);
     }
+    for (const [anchor, position] of maskAnchors) if (![...maskLayers.values()].some(state => state.anchor === anchor)) {
+      if (position.value) anchor.style.setProperty('position', position.value, position.priority);
+      else anchor.style.removeProperty('position');
+      maskAnchors.delete(anchor);
+    }
     if (!entry.overlay) return;
     for (const [key, spans] of groups) {
       const owner = spans[0].ownerDocument, view = owner.defaultView;
+      let state = maskLayers.get(key);
+      if (!state) {
+        const anchor = key === maskSampleText ? maskSample : spans[0].closest('.mes') || owner.body;
+        if (view.getComputedStyle(anchor).position === 'static') {
+          maskAnchors.set(anchor, { value: anchor.style.getPropertyValue('position'), priority: anchor.style.getPropertyPriority('position') });
+          anchor.style.setProperty('position', 'relative', 'important');
+        }
+        const svg = owner.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.classList.add(key === maskSampleText ? 'tsd-mask-preview-layer' : 'tsd-mask-layer');
+        svg.setAttribute('aria-hidden', 'true');
+        // The browser scrolls this layer with its message, even between script frames.
+        svg.style.cssText = 'position:absolute!important;left:0!important;top:0!important;width:1px!important;height:1px!important;display:block!important;pointer-events:none!important;overflow:visible!important;z-index:1!important';
+        anchor.append(svg); state = { svg, anchor, signature: '' }; maskLayers.set(key, state);
+      }
+      const origin = state.svg.getBoundingClientRect();
       const glyphs = [], lines = [];
       for (const span of spans) {
         const css = view.getComputedStyle(span);
@@ -1232,24 +1251,15 @@
             const range = owner.createRange(); range.setStart(node, offset); offset += char.length; range.setEnd(node, offset);
             const rect = range.getBoundingClientRect();
             if (!rect.width || !rect.height || /[\r\n]/.test(char)) continue;
-            const glyph = { char, x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+            const glyph = { char, x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height,
               ink: span.style.getPropertyValue('--tsd-mask-ink'), font: css.font, size: parseFloat(css.fontSize) };
             glyphs.push(glyph);
-            const center = rect.y + rect.height / 2;
+            const center = glyph.y + rect.height / 2;
             let line = lines.find(l => Math.abs(l.center - center) < Math.min(l.height, rect.height) * .4);
-            if (!line) { line = { x: rect.x, right: rect.right, y: rect.y, height: rect.height, center, ink: glyph.ink }; lines.push(line); }
-            else { line.x = Math.min(line.x, rect.x); line.right = Math.max(line.right, rect.right); }
+            if (!line) { line = { x: glyph.x, right: glyph.x + rect.width, y: glyph.y, height: rect.height, center, ink: glyph.ink }; lines.push(line); }
+            else { line.x = Math.min(line.x, glyph.x); line.right = Math.max(line.right, glyph.x + rect.width); }
           }
         }
-      }
-      let state = maskLayers.get(key);
-      if (!state) {
-        const svg = owner.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.classList.add(key === maskSampleText ? 'tsd-mask-preview-layer' : 'tsd-mask-layer');
-        svg.setAttribute('aria-hidden', 'true');
-        // Theme chat backgrounds can create a stacking context above normal UI layers.
-        svg.style.cssText = `position:fixed!important;inset:0!important;width:100%!important;height:100%!important;display:block!important;pointer-events:none!important;overflow:hidden!important;z-index:${key === maskSampleText ? 2147483101 : 2147482999}!important`;
-        owner.body.append(svg); state = { svg, signature: '' }; maskLayers.set(key, state);
       }
       const signature = JSON.stringify([entry.id, config.maskStrength, glyphs]);
       if (state.signature === signature) continue;
@@ -1266,23 +1276,22 @@
       const horizontal = entry.id === 'horizontal';
       const radius = entry.id === 'blur' ? .8 + s * 5.2 : entry.id === 'faded-blur' ? 1 + s * 5.5 : 2.5 + s * 6.5;
       create('feGaussianBlur', { stdDeviation: horizontal ? `${1 + s * 7.5} ${.2 + s * .8}` : radius }, filter);
-      if (entry.id === 'faded-blur' || entry.id === 'slim-dew') create('feColorMatrix', { type: 'saturate', values: 1 - s * .9 }, filter);
-      const inkGroup = create('g', { filter: `url(#${id})`, opacity: entry.id === 'faded-blur' ? .85 - s * .52 : entry.id === 'slim-dew' ? Math.max(.06, (.62 - s * .45) * .65) : 1 });
+      if (entry.id === 'faded-blur') create('feColorMatrix', { type: 'saturate', values: 1 - s * .9 }, filter);
+      const inkGroup = create('g', { filter: `url(#${id})`, opacity: entry.id === 'faded-blur' ? .85 - s * .52 : 1 });
       if (entry.id !== 'frost') for (const glyph of glyphs) {
         const text = create('text', { x: glyph.x, y: glyph.y + glyph.height / 2, 'dominant-baseline': 'central', fill: glyph.ink,
           textLength: glyph.width, lengthAdjust: 'spacingAndGlyphs', 'xml:space': 'preserve' }, inkGroup);
         text.style.font = glyph.font; text.style.letterSpacing = '0'; text.textContent = glyph.char;
       }
       for (const line of lines) {
-        if (entry.id !== 'slim-dew' && entry.id !== 'frost') continue;
-        const height = line.height * (entry.id === 'slim-dew' ? .58 : .7), y = line.center - height / 2;
+        if (entry.id !== 'frost') continue;
+        const height = line.height * .7, y = line.center - height / 2;
         const gradientId = `${id}-${lines.indexOf(line)}`;
         const gradient = create('linearGradient', { id: gradientId, x1: '0', y1: '0', x2: '0', y2: '1' }, defs);
-        for (const [offset, opacity] of entry.id === 'slim-dew' ? [[0,.42],[.45,.02],[1,.09]] : [[0,0],[.22,.3+s*.35],[.5,.4+s*.4],[.78,.3+s*.35],[1,0]]) {
+        for (const [offset, opacity] of [[0,0],[.22,.3+s*.35],[.5,.4+s*.4],[.78,.3+s*.35],[1,0]]) {
           create('stop', { offset, 'stop-color': line.ink, 'stop-opacity': opacity }, gradient);
         }
-        create('rect', { 'data-mask-line': '', x: line.x, y, width: line.right - line.x, height, rx: entry.id === 'slim-dew' ? height / 2 : 3, fill: `url(#${gradientId})` });
-        if (entry.id === 'slim-dew') create('path', { d: `M ${line.x + height / 2} ${y + .6} H ${line.right - height / 2}`, stroke: line.ink, 'stroke-opacity': .42, 'stroke-width': 1.2, fill: 'none' });
+        create('rect', { 'data-mask-line': '', x: line.x, y, width: line.right - line.x, height, rx: 3, fill: `url(#${gradientId})` });
       }
     }
   }
@@ -1388,7 +1397,7 @@
     const { owner, area, range } = p, group = Symbol('mask'), parts = [];
     const walker = owner.createTreeWalker(area, 4);
     for (let node; (node = walker.nextNode());) {
-      if (!range.intersectsNode(node) || !node.length || node.parentElement.closest('.tsd-mask,script,style,textarea,input,button,select,[hidden],[contenteditable]:not([contenteditable="false"])')) continue;
+      if (!range.intersectsNode(node) || !node.length || node.parentElement.closest('.tsd-mask,svg,script,style,textarea,input,button,select,[hidden],[contenteditable]:not([contenteditable="false"])')) continue;
       const a = node === range.startContainer ? range.startOffset : 0, b = node === range.endContainer ? range.endOffset : node.length;
       const css = owner.defaultView.getComputedStyle(node.parentElement);
       if (b > a && css.visibility === 'visible' && node.parentElement.getClientRects().length) parts.push({ node, a, b });
