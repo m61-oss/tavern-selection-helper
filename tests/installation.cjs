@@ -39,6 +39,7 @@ const server = http.createServer((req, res) => {
           eventSource: { ...original().eventSource, emit: async (e, ...args) => window.emit(e, ...args) },
         });
         document.body.insertAdjacentHTML('beforeend', '<div id="extensions_settings2"></div><button id="extensions_details"></button>');
+        document.body.insertAdjacentHTML('beforeend', '<form id="send_form"></form>');
         window.appendInexistentScriptButtons = () => {};
         window.getButtonEvent = name => name;
         window.eventOn = (_, fn) => { window.openSettings = fn; return { stop() {} }; };
@@ -61,6 +62,21 @@ const server = http.createServer((req, res) => {
       await page.waitForFunction(() => window.__tavernSelectionDeleteV1?.status.phase === 'mounted');
       assert.equal(await page.evaluate(() => __tavernSelectionDeleteV1.kind), expected);
       assert.equal(await page.locator('#tsd-toolbar').count(), 1);
+      if (expected === 'extension') {
+        assert.equal(await page.locator('#extensions_settings2 #m61-selection-helper-settings').count(), 0);
+        assert.equal(await page.locator('#send_form #qr--bar .qr--button#m61-selection-helper-settings').count(), 1);
+        await page.evaluate(() => document.querySelector('#qr--bar').remove());
+        await page.waitForFunction(() => !!document.querySelector('#send_form #qr--bar #m61-selection-helper-settings'));
+        await page.evaluate(() => {
+          persistedSettings.quickReplyV2 = { isCombined: true };
+          const bar = document.createElement('div'); bar.id = 'qr--bar';
+          bar.innerHTML = '<div class="qr--buttons" id="fixture-combined"><button>其他快捷回复</button></div>';
+          document.getElementById('send_form').prepend(bar);
+        });
+        await page.waitForFunction(() => !!document.querySelector('#fixture-combined #m61-selection-helper-settings'));
+        assert.equal(await page.locator('#m61-selection-helper-settings').count(), 1);
+        assert.equal(await page.locator('#fixture-combined').textContent(), '其他快捷回复选中文字助手设置');
+      }
       if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
       else await page.evaluate(() => openSettings());
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留分组'));

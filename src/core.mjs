@@ -177,7 +177,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.0-dev.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -805,6 +805,10 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+  [
+    "v1.3.0-dev.2",
+    ["扩展设置入口移至输入栏 QR 按钮区，与脚本版保持同名入口；移除扩展设置页按钮。","QR 区域重绘后恢复入口，支持合并按钮显示。"]
+  ],
   [
     "v1.3.0-dev.1",
     [
