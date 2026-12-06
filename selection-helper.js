@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.21 | by M61
+/* 选中文字助手 v1.1.24-dev.22 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.21', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.22', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -392,6 +392,7 @@
     #tsd-panel h3{font-size:18px;line-height:1.4;margin:0;flex:1;overflow-wrap:anywhere;color:inherit}
     #tsd-panel-title-copy{display:inline}
     #tsd-panel button#tsd-panel-version{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px;padding:1px 6px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:999px;background:transparent;color:color-mix(in srgb,currentColor 72%,transparent);font-size:10px;font-weight:500;line-height:1.4;white-space:nowrap}
+    #tsd-panel-version.tsd-update-available::after{content:'\\2191';margin-left:4px;font-size:11px;line-height:1;pointer-events:none}
     #tsd-changelog section{padding:16px 0;border-bottom:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777))}
     #tsd-changelog section:last-child{border-bottom:0}
     #tsd-changelog h4{margin:0 0 8px;font-size:14px;font-weight:600}
@@ -658,7 +659,7 @@
   const installUpdate = make('button', 'tsd-update-install', updateActions); installUpdate.type = 'button'; installUpdate.textContent = '手动更新'; installUpdate.disabled = true;
   const updateTarget = window.__m61SelectionLoaderTarget || (stopStartup.status.version.includes('-dev.') ? 'dev' : 'main');
   make('p', '', updateOverview).textContent = `更新目标：${updateTarget}。更新保留设置和快捷语。`;
-  let updateCandidate = null, updateBusy = false;
+  let updateCandidate = null, updateBusy = false, updateCheckedAt = 0;
   async function updateRequest(url, json = false) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 8000);
     try {
@@ -685,20 +686,27 @@
   function setUpdateBusy(value) {
     updateBusy = value; checkUpdate.disabled = value;
     installUpdate.disabled = value || !updateCandidate || updateCandidate.version === stopStartup.status.version;
+    const available = !!updateCandidate && updateCandidate.version !== stopStartup.status.version;
+    panelVersion.classList.toggle('tsd-update-available', available);
+    panelVersion.title = available ? '有新版本，点击查看更新日志' : '查看更新日志与检查更新';
+    panelVersion.setAttribute('aria-label', `版本 ${stopStartup.status.version}，${panelVersion.title}`);
   }
-  listen(checkUpdate, 'click', async () => {
-    if (updateBusy) return;
-    updateCandidate = null; setUpdateBusy(true); updateStatus.textContent = '正在检查更新…';
+  async function checkUpdates(force = false) {
+    if (disposed || updateBusy || (!force && Date.now() - updateCheckedAt < 30 * 60 * 1000)) return;
+    setUpdateBusy(true); updateStatus.textContent = '正在检查更新…';
     latestLabel.textContent = '最新版本：检查中';
     try {
-      updateCandidate = await findUpdate();
+      const candidate = await findUpdate();
+      if (disposed) return;
+      updateCandidate = candidate; updateCheckedAt = Date.now();
       latestLabel.textContent = `最新版本：v${updateCandidate.version}`;
       updateStatus.textContent = updateCandidate.version === stopStartup.status.version ? '当前已是所选目标版本。' : '发现可用版本，点击手动更新即可应用。';
     } catch (error) {
       latestLabel.textContent = '最新版本：无法获取';
       updateStatus.textContent = `检查失败：${error.message || error}。当前脚本仍可使用，请稍后重试。`;
-    } finally { setUpdateBusy(false); }
-  });
+    } finally { if (!disposed) setUpdateBusy(false); }
+  }
+  listen(checkUpdate, 'click', () => { void checkUpdates(true); });
   listen(installUpdate, 'click', async () => {
     if (updateBusy || !updateCandidate) return;
     setUpdateBusy(true); updateStatus.textContent = '正在应用更新…';
@@ -713,6 +721,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   const releases = [
+    ['v1.1.24-dev.22', ['补齐自动检查更新和版本胶囊的向上箭头提示；有可用版本但尚未更新时保留提示。', '成功检查后半小时内复用结果，手动检查可立即重查；检查失败保留已发现的更新提示。']],
     ['v1.1.24-dev.21', ['修复自动挂载修复将设置正文移出面板的问题，恢复功能开关、打码设置和快捷语。', '更新页补齐当前版本、最新版本、检查更新和手动更新；网络失败时可重试。']],
     ['v1.1.24-dev.20', ['点击设置标题旁的版本号可查看更新公告，支持返回设置。']],
     ['v1.1.24-dev.19', ['设置标题旁增加当前实际运行版本号胶囊。']],
@@ -792,6 +801,7 @@
     layoutOverlays();
   }
   function openPanel(mode) {
+    if (mode === 'settings') void checkUpdates();
     showingChangelog = false;
     maskAppearance.open = false;
     panelMode = mode; editorState = null; panel.hidden = false; toolbar.hidden = floating.hidden = true;
@@ -2105,6 +2115,7 @@
   cleanup.inspect = () => ({ reason: hiddenReason, generating, busy, pending: !!pending, hidden: toolbar.hidden,
     framePending: !!frame, lastGenerationEvent, error: updateError });
   listen(doc, 'visibilitychange', schedule);
+  void checkUpdates();
   schedule();
   return cleanup;
   }
