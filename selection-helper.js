@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.22 | by M61
+/* 选中文字助手 v1.1.24-dev.23 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.22', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.23', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -715,12 +715,13 @@
     try {
       await import(url);
       try { localStorage.setItem(`m61-selection-loader:m61-oss/tavern-selection-helper:${updateTarget}`, JSON.stringify({ ...candidate, version: updateTarget })); } catch {}
-      host.toastr?.success?.(`选中文字助手已更新至 v${candidate.version}。完整 JSON 用户下次启动仍使用导入文件；链接版下次启动继续跟随所选目标。`);
+      host.toastr?.success?.(`选中文字助手已更新至 v${candidate.version}，已立即生效，无需刷新页面或开关脚本。`);
     } catch (error) {
       updateStatus.textContent = `应用失败：${error.message || error}。请重新启用脚本恢复。`;
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   const releases = [
+    ['v1.1.24-dev.23', ['简化更新成功提示：更新立即生效，无需刷新页面或开关脚本。']],
     ['v1.1.24-dev.22', ['补齐自动检查更新和版本胶囊的向上箭头提示；有可用版本但尚未更新时保留提示。', '成功检查后半小时内复用结果，手动检查可立即重查；检查失败保留已发现的更新提示。']],
     ['v1.1.24-dev.21', ['修复自动挂载修复将设置正文移出面板的问题，恢复功能开关、打码设置和快捷语。', '更新页补齐当前版本、最新版本、检查更新和手动更新；网络失败时可重试。']],
     ['v1.1.24-dev.20', ['点击设置标题旁的版本号可查看更新公告，支持返回设置。']],
