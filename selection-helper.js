@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.24 | by M61
+/* 选中文字助手 v1.1.24-dev.25 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.24', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.25', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -257,6 +257,12 @@
   const readVariables = typeof getVariables === 'function' ? getVariables : null;
   const writeVariables = typeof replaceVariables === 'function' ? replaceVariables : null;
   const settingsKey = 'selectionHelper';
+  const sharedSettingsKey = 'm61SelectionHelper';
+  const isSettings = value => value && typeof value === 'object' && !Array.isArray(value);
+  function userSettingsContext() {
+    const ctx = context();
+    return isSettings(ctx.extensionSettings) && typeof ctx.saveSettingsDebounced === 'function' ? ctx : null;
+  }
   // Each style supplies the same properties to both chat masks and the preview.
   const maskStyles = [{
     id: 'classic', name: '经典散焦', control: '模糊程度',
@@ -275,8 +281,16 @@
   }];
   let config;
   try {
-    config = readVariables && writeVariables ? readVariables({ type: 'script' })[settingsKey] : JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null');
+    config = userSettingsContext()?.extensionSettings[sharedSettingsKey];
   } catch (e) { console.warn('[Selection Helper] Settings read failed', e); }
+  if (!isSettings(config)) {
+    try { config = readVariables?.({ type: 'script' })[settingsKey]; }
+    catch (e) { console.warn('[Selection Helper] Legacy settings read failed', e); }
+  }
+  if (!isSettings(config)) {
+    try { config = JSON.parse(host.localStorage.getItem('m61-selection-helper') || 'null'); }
+    catch (e) { console.warn('[Selection Helper] Local settings read failed', e); }
+  }
   config = config && typeof config === 'object' ? config : {};
   config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
     maskEnabled: config.maskEnabled !== false,
@@ -289,12 +303,37 @@
   if (!config.groups.some(g => g.id === defaultGroupId)) config.groups.unshift({ id: defaultGroupId, name: '默认分组', phrases: [] });
   let activeGroup = config.groups[0]?.id, panelMode = null, editorState = null;
   const uid = () => host.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  function saveConfig() {
+  function persistConfig() {
+    const snapshot = JSON.parse(JSON.stringify(config));
+    const ctx = userSettingsContext();
+    if (ctx) {
+      ctx.extensionSettings[sharedSettingsKey] = snapshot;
+      ctx.saveSettingsDebounced();
+    }
+    let legacySaved = false;
     try {
       if (readVariables && writeVariables) {
         const variables = readVariables({ type: 'script' });
-        writeVariables({ ...variables, [settingsKey]: config }, { type: 'script' });
-      } else host.localStorage.setItem('m61-selection-helper', JSON.stringify(config));
+        writeVariables({ ...variables, [settingsKey]: snapshot }, { type: 'script' });
+        legacySaved = true;
+      } else {
+        host.localStorage.setItem('m61-selection-helper', JSON.stringify(snapshot));
+        legacySaved = true;
+      }
+    } catch (error) {
+      console.warn('[Selection Helper] Legacy settings backup failed', error);
+      if (!ctx) throw error;
+    }
+    if (!ctx && legacySaved) {
+      console.warn('[Selection Helper] User settings API unavailable; settings remain in legacy storage.');
+      host.toastr?.warning?.('当前酒馆缺少用户设置保存接口，数据仍保存在原位置，请勿删除原脚本。');
+    }
+  }
+  try { persistConfig(); }
+  catch (error) { console.error('[Selection Helper] Settings migration failed', error); host.toastr?.warning?.('选中文字助手设置迁移未成功，请保留原脚本，稍后重试。'); }
+  function saveConfig() {
+    try {
+      persistConfig();
       schedule(); return true;
     } catch (e) { console.error('[Selection Helper] Settings save failed', e); notify('设置保存失败，请检查浏览器存储或酒馆助手状态。'); return false; }
   }
@@ -730,7 +769,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   /* RELEASE_NOTES_START */
-  const releases = [
+  const releases = [["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
   [
     "v1.1.24-dev.24",
     [
