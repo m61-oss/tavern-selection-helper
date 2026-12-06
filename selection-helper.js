@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.23 | by M61
+/* 选中文字助手 v1.1.24-dev.24 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.23', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.24', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -699,6 +699,15 @@
       const candidate = await findUpdate();
       if (disposed) return;
       updateCandidate = candidate; updateCheckedAt = Date.now();
+      const notes = candidate.source.match(/\/\* RELEASE_NOTES_START \*\/\s*const releases = (\[[\s\S]*?\]);\s*\/\* RELEASE_NOTES_END \*\//)?.[1];
+      try {
+        const parsed = notes && JSON.parse(notes);
+        if (!Array.isArray(parsed) || !parsed.length || !parsed.every(row => Array.isArray(row) && row.length === 2 && typeof row[0] === 'string' && Array.isArray(row[1]) && row[1].every(note => typeof note === 'string'))) throw new Error('公告格式无效');
+        renderReleaseNotes(parsed);
+      } catch {
+        releaseNotesStatus.textContent = '未能获取该版本公告，以下保留当前版本公告。';
+        renderReleaseNotes(releases, false);
+      }
       latestLabel.textContent = `最新版本：v${updateCandidate.version}`;
       updateStatus.textContent = updateCandidate.version === stopStartup.status.version ? '当前已是所选目标版本。' : '发现可用版本，点击手动更新即可应用。';
     } catch (error) {
@@ -720,27 +729,115 @@
       updateStatus.textContent = `应用失败：${error.message || error}。请重新启用脚本恢复。`;
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
+  /* RELEASE_NOTES_START */
   const releases = [
-    ['v1.1.24-dev.23', ['简化更新成功提示：更新立即生效，无需刷新页面或开关脚本。']],
-    ['v1.1.24-dev.22', ['补齐自动检查更新和版本胶囊的向上箭头提示；有可用版本但尚未更新时保留提示。', '成功检查后半小时内复用结果，手动检查可立即重查；检查失败保留已发现的更新提示。']],
-    ['v1.1.24-dev.21', ['修复自动挂载修复将设置正文移出面板的问题，恢复功能开关、打码设置和快捷语。', '更新页补齐当前版本、最新版本、检查更新和手动更新；网络失败时可重试。']],
-    ['v1.1.24-dev.20', ['点击设置标题旁的版本号可查看更新公告，支持返回设置。']],
-    ['v1.1.24-dev.19', ['设置标题旁增加当前实际运行版本号胶囊。']],
-    ['v1.1.24-dev.18', ['修复编辑时先收起输入法造成的定位跳动，保持编辑状态及最近手动滚动的位置。']],
-    ['v1.1.24-dev.17', ['链接加载器增加有限重试、备用下载地址和成功代码缓存。', '下载失败时尝试当前版本上次成功的缓存；旧入口可替换原脚本中的加载代码，保留设置及快捷语。']],
-    ['v1.1.24-dev.11 ～ dev.16', ['新增并调整打码样式，按行合并效果；修复滚动漂移及遮挡问题。', '调整磨砂雾条的浓淡、多色效果、厚度和左右留白，移除液态细条。']],
-    ['v1.1.24-dev.1 ～ dev.10', ['新增临时打码、打码开关、样式选择和实时预览；样式区域默认折叠。', '增加删除确认开关，优化手机编辑时的定位、键盘处理及底部留白。']],
-    ['v1.1.23', ['补充手机跨屏长选保护，减少选区突然扩大的情况。']],
-    ['v1.1.22', ['优先匹配选中文字，重复时再扩大上下文；跨段落选区仍要求原文连续一致。', '优化多行编辑轮廓，✓ 和 × 放在编辑框下方。']],
-    ['v1.1.21', ['增加选中文字原位编辑及独立开关，优化手机输入法定位。']],
-    ['v1.1.20', ['原文模式下删除或替换后保持原文显示，方便连续修改。']],
-  ];
-  for (const [version, notes] of releases) {
-    const section = make('section', '', changelog);
-    make('h4', '', section).textContent = version;
-    const list = make('ul', '', section);
-    for (const note of notes) make('li', '', list).textContent = note;
+  [
+    "v1.1.24-dev.24",
+    [
+      "有缓存时直接启动旧版，后台检查更新，由用户手动应用新版。",
+      "检查更新后显示目标版本的最新公告，无需先安装更新。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.23",
+    [
+      "简化更新成功提示：更新立即生效，无需刷新页面或开关脚本。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.22",
+    [
+      "补齐自动检查更新和版本胶囊的向上箭头提示；有可用版本但尚未更新时保留提示。",
+      "成功检查后半小时内复用结果，手动检查可立即重查；检查失败保留已发现的更新提示。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.21",
+    [
+      "修复自动挂载修复将设置正文移出面板的问题，恢复功能开关、打码设置和快捷语。",
+      "更新页补齐当前版本、最新版本、检查更新和手动更新；网络失败时可重试。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.20",
+    [
+      "点击设置标题旁的版本号可查看更新公告，支持返回设置。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.19",
+    [
+      "设置标题旁增加当前实际运行版本号胶囊。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.18",
+    [
+      "修复编辑时先收起输入法造成的定位跳动，保持编辑状态及最近手动滚动的位置。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.17",
+    [
+      "链接加载器增加有限重试、备用下载地址和成功代码缓存。",
+      "下载失败时尝试当前版本上次成功的缓存；旧入口可替换原脚本中的加载代码，保留设置及快捷语。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.11 ～ dev.16",
+    [
+      "新增并调整打码样式，按行合并效果；修复滚动漂移及遮挡问题。",
+      "调整磨砂雾条的浓淡、多色效果、厚度和左右留白，移除液态细条。"
+    ]
+  ],
+  [
+    "v1.1.24-dev.1 ～ dev.10",
+    [
+      "新增临时打码、打码开关、样式选择和实时预览；样式区域默认折叠。",
+      "增加删除确认开关，优化手机编辑时的定位、键盘处理及底部留白。"
+    ]
+  ],
+  [
+    "v1.1.23",
+    [
+      "补充手机跨屏长选保护，减少选区突然扩大的情况。"
+    ]
+  ],
+  [
+    "v1.1.22",
+    [
+      "优先匹配选中文字，重复时再扩大上下文；跨段落选区仍要求原文连续一致。",
+      "优化多行编辑轮廓，✓ 和 × 放在编辑框下方。"
+    ]
+  ],
+  [
+    "v1.1.21",
+    [
+      "增加选中文字原位编辑及独立开关，优化手机输入法定位。"
+    ]
+  ],
+  [
+    "v1.1.20",
+    [
+      "原文模式下删除或替换后保持原文显示，方便连续修改。"
+    ]
+  ]
+];
+  /* RELEASE_NOTES_END */
+  const releaseNotesStatus = make('p', 'tsd-release-notes-status', changelog);
+  const releaseNotesList = make('div', 'tsd-release-notes-list', changelog);
+  function renderReleaseNotes(entries, remote = true) {
+    releaseNotesList.replaceChildren();
+    if (remote) releaseNotesStatus.textContent = '所选目标版本的更新公告（无需先更新）。';
+    for (const [version, notes] of entries) {
+      const section = make('section', '', releaseNotesList);
+      make('h4', '', section).textContent = version;
+      const list = make('ul', '', section);
+      for (const note of notes) make('li', '', list).textContent = note;
+    }
   }
+  releaseNotesStatus.textContent = '当前版本内置公告；检查更新后显示所选目标的最新公告。';
+  renderReleaseNotes(releases, false);
   let showingChangelog = false, settingsScrollTop = 0;
   listen(panelVersion, 'click', () => {
     settingsScrollTop = panelScroll.scrollTop; showingChangelog = true; renderPanel();
