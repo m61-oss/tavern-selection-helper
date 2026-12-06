@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.2.0-dev.1 | by M61
+/* 选中文字助手 v1.2.0-dev.2 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.2.0-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.2.0-dev.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -573,6 +573,35 @@
     #tsd-inline-actions button{display:grid;place-items:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;color:inherit;font-size:15px;cursor:pointer}
     #tsd-inline-actions button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #tsd-inline-actions button:focus-visible{outline:2px solid currentColor}
+    #tsd-panel:not(.tsd-picker){padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));-webkit-text-size-adjust:100%;text-size-adjust:100%}
+    #tsd-panel:not(.tsd-picker) #tsd-panel-dialog{width:336px;font-size:12px;line-height:1.5;border-radius:12px}
+    #tsd-panel:not(.tsd-picker) header{padding:8px 12px;gap:4px}
+    #tsd-panel:not(.tsd-picker) h3{font-size:14px}
+    #tsd-panel:not(.tsd-picker) .tsd-icon{width:32px;height:32px;font-size:14px}
+    #tsd-panel:not(.tsd-picker) #tsd-panel-scroll{padding:0 12px 12px}
+    #tsd-panel:not(.tsd-picker) #tsd-toggles{padding:2px 0 6px}
+    #tsd-panel:not(.tsd-picker) #tsd-toggles h4,#tsd-panel:not(.tsd-picker) #tsd-phrases-heading{font-size:12px;margin:8px 0 4px}
+    #tsd-panel:not(.tsd-picker) #tsd-toggles label{min-height:34px;padding:3px 0;gap:8px}
+    #tsd-panel:not(.tsd-picker) .tsd-feature-name{gap:8px}
+    #tsd-panel:not(.tsd-picker) .tsd-feature-name i{width:16px}
+    #tsd-panel:not(.tsd-picker) #tsd-toggles input{width:34px;height:20px;right:0}
+    #tsd-panel:not(.tsd-picker) .tsd-switch{width:34px;height:20px}
+    #tsd-panel:not(.tsd-picker) .tsd-switch::before{width:12px;height:12px}
+    #tsd-panel:not(.tsd-picker) input:checked+.tsd-switch::before{left:17px}
+    #tsd-panel:not(.tsd-picker) #tsd-mask-summary{min-height:36px;padding:5px 10px;gap:6px;font-size:12px}
+    #tsd-panel:not(.tsd-picker) #tsd-mask-summary-value{font-size:11px}
+    #tsd-panel:not(.tsd-picker) #tsd-mask-style-row button{min-height:30px;padding:4px 9px;font-size:12px}
+    #tsd-panel:not(.tsd-picker) #tsd-mask-sample{font-size:12px;padding:8px}
+    #tsd-panel:not(.tsd-picker) #tsd-mask-options{gap:8px}
+    #tsd-panel:not(.tsd-picker) #tsd-mask-options label{font-size:12px}
+    #tsd-panel:not(.tsd-picker) #tsd-panel-tools{padding-top:4px}
+    #tsd-panel:not(.tsd-picker) #tsd-group-tabs button{min-height:32px;padding:4px 10px}
+    #tsd-panel:not(.tsd-picker) #tsd-group-actions{padding-bottom:4px;gap:2px}
+    #tsd-panel:not(.tsd-picker) .tsd-phrase-row{padding:2px 6px;margin-bottom:4px;border-radius:8px}
+    #tsd-panel:not(.tsd-picker) .tsd-phrase-text{padding:6px 2px}
+    #tsd-panel:not(.tsd-picker) #tsd-changelog h4{font-size:12px}
+    #tsd-panel:not(.tsd-picker) #tsd-update-overview{font-size:12px}
+    #tsd-panel:not(.tsd-picker) #tsd-update-actions button{font-size:12px;padding:5px 10px}
     @media(prefers-reduced-motion:reduce){#tsd-toolbar button,#tsd-panel button,#tsd-actions button{transition:none}}
     @media(hover:hover){#tsd-float:hover{background:transparent}}
   `;
@@ -772,7 +801,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   /* RELEASE_NOTES_START */
-  const releases = [["v1.2.0-dev.1",["新增打码及样式预览、更新管理和设置持久保存，开发版本统一调整为 1.2.0-dev.x。","移除公告面板中重复的更新目标和公告说明文字。"]],["v1.1.24-dev.30",["收紧更新公告面板的高度、条目间距和说明留白，历史公告保持内部滚动。"]],["v1.1.24-dev.29",["预览改为同一段文字中部分打码、部分保持原样，方便对比。","收窄设置面板并缩短开关行高、样式间距及预览留白。"]],["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
+  const releases = [["v1.2.0-dev.2",["以手机 100% 浏览器缩放为基准，缩小设置与更新公告面板的宽度、字号、开关及间距；保留选区和快捷替换悬浮栏原样。"]],["v1.2.0-dev.1",["新增打码及样式预览、更新管理和设置持久保存，开发版本统一调整为 1.2.0-dev.x。","移除公告面板中重复的更新目标和公告说明文字。"]],["v1.1.24-dev.30",["收紧更新公告面板的高度、条目间距和说明留白，历史公告保持内部滚动。"]],["v1.1.24-dev.29",["预览改为同一段文字中部分打码、部分保持原样，方便对比。","收窄设置面板并缩短开关行高、样式间距及预览留白。"]],["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
   [
     "v1.1.24-dev.24",
     [
