@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.30 | by M61
+/* 选中文字助手 v1.2.0-dev.1 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.30', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.2.0-dev.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -700,7 +700,6 @@
   const checkUpdate = make('button', 'tsd-update-check', updateActions); checkUpdate.type = 'button'; checkUpdate.textContent = '检查更新';
   const installUpdate = make('button', 'tsd-update-install', updateActions); installUpdate.type = 'button'; installUpdate.textContent = '手动更新'; installUpdate.disabled = true;
   const updateTarget = window.__m61SelectionLoaderTarget || (stopStartup.status.version.includes('-dev.') ? 'dev' : 'main');
-  make('p', '', updateOverview).textContent = `更新目标：${updateTarget}。更新保留设置和快捷语。`;
   let updateCandidate = null, updateBusy = false, updateCheckedAt = 0;
   async function updateRequest(url, json = false) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 8000);
@@ -748,6 +747,7 @@
         renderReleaseNotes(parsed);
       } catch {
         releaseNotesStatus.textContent = '未能获取该版本公告，以下保留当前版本公告。';
+        releaseNotesStatus.hidden = false;
         renderReleaseNotes(releases, false);
       }
       latestLabel.textContent = `最新版本：v${updateCandidate.version}`;
@@ -772,7 +772,7 @@
     } finally { URL.revokeObjectURL(url); setUpdateBusy(false); }
   });
   /* RELEASE_NOTES_START */
-  const releases = [["v1.1.24-dev.30",["收紧更新公告面板的高度、条目间距和说明留白，历史公告保持内部滚动。"]],["v1.1.24-dev.29",["预览改为同一段文字中部分打码、部分保持原样，方便对比。","收窄设置面板并缩短开关行高、样式间距及预览留白。"]],["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
+  const releases = [["v1.2.0-dev.1",["新增打码及样式预览、更新管理和设置持久保存，开发版本统一调整为 1.2.0-dev.x。","移除公告面板中重复的更新目标和公告说明文字。"]],["v1.1.24-dev.30",["收紧更新公告面板的高度、条目间距和说明留白，历史公告保持内部滚动。"]],["v1.1.24-dev.29",["预览改为同一段文字中部分打码、部分保持原样，方便对比。","收窄设置面板并缩短开关行高、样式间距及预览留白。"]],["v1.1.24-dev.28",["清除全部打码后自动收起工具栏，清除按钮改用橡皮擦图标。","加长打码预览文字，方便观察换行效果。"]],["v1.1.24-dev.27",["打开更新公告时立即重新检查，避免沿用半小时内的旧检查结果。","公告标明目标分支及版本，无需先安装新版。"]],["v1.1.24-dev.26",["修复手动滚动或输入后定位保护一直放开的问题，补充收起键盘仅产生滚动事件时的位置保护。"]],["v1.1.24-dev.25",["设置、分组和快捷语自动迁移到酒馆用户设置；删除并重新导入兼容新版后仍可恢复。","保留并同步当前脚本变量，兼容旧版读取。"]],
   [
     "v1.1.24-dev.24",
     [
@@ -866,11 +866,11 @@
   ]
 ];
   /* RELEASE_NOTES_END */
-  const releaseNotesStatus = make('p', 'tsd-release-notes-status', changelog);
+  const releaseNotesStatus = make('p', 'tsd-release-notes-status', changelog); releaseNotesStatus.hidden = true;
   const releaseNotesList = make('div', 'tsd-release-notes-list', changelog);
   function renderReleaseNotes(entries, remote = true) {
     releaseNotesList.replaceChildren();
-    if (remote) releaseNotesStatus.textContent = `${updateTarget} · ${updateCandidate?.version || ''} 更新公告（无需先更新）。`;
+    if (remote) { releaseNotesStatus.textContent = ''; releaseNotesStatus.hidden = true; }
     for (const [version, notes] of entries) {
       const section = make('section', '', releaseNotesList);
       make('h4', '', section).textContent = version;
@@ -878,7 +878,6 @@
       for (const note of notes) make('li', '', list).textContent = note;
     }
   }
-  releaseNotesStatus.textContent = '当前版本内置公告；检查更新后显示所选目标的最新公告。';
   renderReleaseNotes(releases, false);
   let showingChangelog = false, settingsScrollTop = 0;
   listen(panelVersion, 'click', () => {
