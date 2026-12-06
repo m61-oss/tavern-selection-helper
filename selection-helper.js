@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.14 | by M61
+/* 选中文字助手 v1.1.24-dev.15 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.14', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.15', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1280,7 +1280,7 @@
       }
       for (const line of lines) {
         if (entry.id !== 'frost') continue;
-        const height = line.height * .7, y = line.center - height / 2;
+        const height = line.height * .8, y = line.center - height / 2;
         const gradientId = `${id}-${lines.indexOf(line)}`;
         const gradient = create('linearGradient', { id: gradientId, x1: '0', y1: '0', x2: '0', y2: '1' }, defs);
         for (const [offset, opacity] of [[0,0],[.22,.04+s*.46],[.5,.06+s*.54],[.78,.04+s*.46],[1,0]]) {
