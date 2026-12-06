@@ -81,6 +81,8 @@ const server = http.createServer((req, res) => {
       if (expected === 'extension') {
         assert.equal(await page.locator('#extensions_settings2 #m61-selection-helper-settings').count(), 0);
         assert.equal(await page.locator('#send_form #qr--bar .qr--button#m61-selection-helper-settings').count(), 1);
+        assert.equal(await page.locator('#m61-selection-helper-settings').evaluate(el => el.tagName), 'DIV');
+        assert.equal(await page.locator('#m61-selection-helper-qr').evaluate(el => el.classList.contains('gap-[5px]')), true);
         await page.evaluate(() => document.querySelector('#qr--bar').remove());
         await page.waitForFunction(() => !!document.querySelector('#send_form #qr--bar #m61-selection-helper-settings'));
         await page.evaluate(() => {
@@ -90,8 +92,14 @@ const server = http.createServer((req, res) => {
           document.getElementById('send_form').prepend(bar);
         });
         await page.waitForFunction(() => !!document.querySelector('#fixture-combined #m61-selection-helper-settings'));
+        assert.equal(await page.locator('#fixture-combined > #m61-selection-helper-qr > #m61-selection-helper-settings').count(), 1);
         assert.equal(await page.locator('#m61-selection-helper-settings').count(), 1);
         assert.equal(await page.locator('#fixture-combined').textContent(), '其他快捷回复选中文字助手设置');
+        await page.evaluate(() => {
+          persistedSettings.quickReplyV2.isCombined = false;
+          document.getElementById('fixture-combined').append(document.createElement('span'));
+        });
+        await page.waitForFunction(() => !!document.querySelector('#qr--bar > #m61-selection-helper-qr > #m61-selection-helper-settings'));
       }
       if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
       else await page.evaluate(() => openSettings());
