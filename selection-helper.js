@@ -1,4 +1,4 @@
-/* 选中文字助手 v1.1.24-dev.18 | by M61
+/* 选中文字助手 v1.1.24-dev.19 | by M61
  * Tavern Helper: Selection Delete. No external dependencies.
  * Native selection, host Font Awesome icons, host theme, no editable fields.
  */
@@ -180,7 +180,7 @@
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.1.24-dev.18', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.1.24-dev.19', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -390,6 +390,8 @@
     #tsd-panel-dialog{width:480px;max-width:100%;max-height:100%;display:flex;flex-direction:column;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:8px;overflow:hidden}
     #tsd-panel header{display:flex;align-items:center;gap:8px;padding:12px 16px;flex:none;border-bottom:1px solid var(--SmartThemeBorderColor,#777)}
     #tsd-panel h3{font-size:18px;line-height:1.4;margin:0;flex:1;overflow-wrap:anywhere;color:inherit}
+    #tsd-panel-title-copy{display:inline}
+    #tsd-panel-version{display:inline-flex;align-items:center;vertical-align:middle;margin-left:6px;padding:1px 6px;border:1px solid var(--tsd-line,var(--SmartThemeBorderColor,#777));border-radius:999px;background:transparent;color:color-mix(in srgb,currentColor 72%,transparent);font-size:10px;font-weight:500;line-height:1.4;white-space:nowrap}
     #tsd-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
     #tsd-panel button:focus-visible,#tsd-panel input:focus-visible,#tsd-panel textarea:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
     #tsd-panel button:disabled{opacity:.45;cursor:default}
@@ -558,6 +560,9 @@
   panelDialog.setAttribute('role', 'dialog'); panelDialog.setAttribute('aria-modal', 'true'); panelDialog.setAttribute('aria-labelledby', 'tsd-panel-title');
   const panelHeader = make('header', '', panelDialog);
   const panelTitle = make('h3', 'tsd-panel-title', panelHeader);
+  const panelTitleCopy = make('span', 'tsd-panel-title-copy', panelTitle);
+  const panelVersion = make('span', 'tsd-panel-version', panelTitle);
+  panelVersion.textContent = `v${stopStartup.status.version}`;
   const panelClose = iconButton('tsd-panel-close', '关闭', 'fa-xmark', panelHeader); panelClose.className = 'tsd-icon';
   const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
   const toggles = make('div', 'tsd-toggles', panelScroll);
@@ -632,7 +637,8 @@
   listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); renderMaskLayers(); });
   function renderPanel() {
     const managing = panelMode === 'settings';
-    panelTitle.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
+    panelTitleCopy.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
+    panelVersion.hidden = !managing || !!editorState;
     toggles.hidden = !managing || !!editorState;
     maskOptions.hidden = !managing || !!editorState || !config.maskEnabled;
     maskAppearance.hidden = maskOptions.hidden;
