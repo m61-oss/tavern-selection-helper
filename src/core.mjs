@@ -177,7 +177,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0-dev.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.0-dev.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -819,25 +819,6 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
-  [
-    "v1.3.0-dev.3",
-    [
-      "扩展版在更新面板内直接检查、下载更新，按实际安装目录、范围和分支操作。",
-      "更新完成后提示刷新页面生效；下载失败可以重试，当前版本继续使用。"
-    ]
-  ],
-  [
-    "v1.3.0-dev.2",
-    ["扩展设置入口移至输入栏 QR 按钮区，与脚本版保持同名入口；移除扩展设置页按钮。","QR 区域重绘后恢复入口，支持合并按钮显示。"]
-  ],
-  [
-    "v1.3.0-dev.1",
-    [
-      "新增扩展安装方式，与脚本版共用功能代码和酒馆用户设置；已有脚本无需重新安装。",
-      "扩展不依赖酒馆助手，设置入口位于扩展设置；消息修改同步当前备选回复并保存。",
-      "同时安装时仅运行一份，扩展优先。扩展通过酒馆扩展管理更新，脚本保留即时更新。"
-    ]
-  ],
   [
     "v1.2.0-dev.2",
     [
