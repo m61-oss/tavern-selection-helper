@@ -29,6 +29,12 @@ runSelectionHelper({
     group.style.display = 'flex';
     group.style.gap = '5px';
     group.id = 'm61-selection-helper-qr';
+    group.addEventListener('click', event => {
+      if (event.target === group) open();
+    });
+    const registry = window.qrAssistantExtensionApi ||= [];
+    const registration = { dom_id: group.id, group_name: '选中文字助手', button_name: '选中文字助手设置' };
+    registry.push(registration);
     let fallback = null;
     const mount = () => {
       const form = document.querySelector('#send_form');
@@ -44,7 +50,7 @@ runSelectionHelper({
       const combined = context().extensionSettings?.quickReplyV2?.isCombined;
       let holder = bar;
       if (combined) {
-        holder = [...bar.children].find(row => row !== group && row.classList.contains('qr--buttons'));
+        holder = [...bar.children].find(row => row !== group && !row.id && row.classList.contains('qr--buttons'));
         if (!holder) {
           holder = document.createElement('div'); holder.className = 'qr--buttons';
           bar.append(holder);
@@ -59,6 +65,8 @@ runSelectionHelper({
     mount();
     return () => {
       observer.disconnect(); button.remove(); group.remove();
+      const index = registry.indexOf(registration);
+      if (index >= 0) registry.splice(index, 1);
       if (fallback && !fallback.children.length) fallback.remove();
     };
   },

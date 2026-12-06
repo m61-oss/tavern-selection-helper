@@ -10,6 +10,12 @@ const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'selection-helper.js'), 'utf8');
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.html'), 'utf8');
 const server = http.createServer((req, res) => {
+  if (process.env.QRA_REFERENCE && req.url.startsWith('/qr-reference/')) {
+    const name = req.url.slice('/qr-reference/'.length);
+    if (!['whitelist.js', 'api.js', 'constants.js', 'logger.js', 'style.css'].includes(name)) { res.statusCode = 404; return res.end(); }
+    res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css' : 'text/javascript');
+    return res.end(fs.readFileSync(path.join(process.env.QRA_REFERENCE, name)));
+  }
   const name = req.url.split('?')[0].replace('/scripts/extensions/third-party/fixture/', '/');
   if (name === '/') { res.setHeader('Content-Type', 'text/html'); return res.end(fixture); }
   const file = path.join(root, name);
@@ -79,6 +85,7 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.evaluate(() => __tavernSelectionDeleteV1.kind), expected);
       assert.equal(await page.locator('#tsd-toolbar').count(), 1);
       if (expected === 'extension') {
+        assert.equal(await page.evaluate(() => window.qrAssistantExtensionApi?.filter(row => row.dom_id === 'm61-selection-helper-qr').length), 1);
         assert.equal(await page.locator('#extensions_settings2 #m61-selection-helper-settings').count(), 0);
         assert.equal(await page.locator('#send_form #qr--bar .qr--button#m61-selection-helper-settings').count(), 1);
         assert.equal(await page.locator('#m61-selection-helper-settings').evaluate(el => el.tagName), 'DIV');
@@ -88,16 +95,47 @@ const server = http.createServer((req, res) => {
         await page.evaluate(() => {
           persistedSettings.quickReplyV2 = { isCombined: true };
           const bar = document.createElement('div'); bar.id = 'qr--bar';
-          bar.innerHTML = '<div class="qr--buttons" id="fixture-combined"><button>其他快捷回复</button></div>';
+          bar.innerHTML = '<div class="qr--buttons" data-fixture="combined"><button>其他快捷回复</button></div>';
           document.getElementById('send_form').prepend(bar);
         });
-        await page.waitForFunction(() => !!document.querySelector('#fixture-combined #m61-selection-helper-settings'));
-        assert.equal(await page.locator('#fixture-combined > #m61-selection-helper-qr > #m61-selection-helper-settings').count(), 1);
+        await page.waitForFunction(() => !!document.querySelector('[data-fixture="combined"] #m61-selection-helper-settings'));
+        assert.equal(await page.locator('[data-fixture="combined"] > #m61-selection-helper-qr > #m61-selection-helper-settings').count(), 1);
         assert.equal(await page.locator('#m61-selection-helper-settings').count(), 1);
-        assert.equal(await page.locator('#fixture-combined').textContent(), '其他快捷回复选中文字助手设置');
+        assert.equal(await page.locator('[data-fixture="combined"]').textContent(), '其他快捷回复选中文字助手设置');
+        if (process.env.QRA_REFERENCE) {
+          await page.addStyleTag({ url: '/qr-reference/style.css' });
+          await page.evaluate(async () => {
+            const { applyWhitelistDOMChanges, observeBarMutations } = await import('/qr-reference/whitelist.js');
+            window.applyQrWhitelist = applyWhitelistDOMChanges;
+            persistedSettings['qr-assistant'] = { enabled: true, whitelist: [] };
+            const bar = document.querySelector('[data-fixture="combined"]');
+            const other = document.createElement('div');
+            other.id = 'script_container_other'; other.className = 'qr--buttons'; other.textContent = '其他脚本';
+            bar.append(other);
+            applyWhitelistDOMChanges(); observeBarMutations();
+          });
+          assert.equal(await page.locator('#m61-selection-helper-settings').isVisible(), false);
+          assert.equal(await page.locator('#script_container_other').isVisible(), false);
+          await page.evaluate(async () => {
+            const { fetchQuickReplies, triggerRawDom } = await import('/qr-reference/api.js');
+            if (!fetchQuickReplies().scripts.some(row => row.domId === 'm61-selection-helper-qr')) throw new Error('entry missing from QR menu');
+            triggerRawDom('m61-selection-helper-qr');
+          });
+          assert.equal(await page.locator('#tsd-panel').evaluate(el => el.hidden), false);
+          await page.locator('#tsd-panel-close').click();
+          await page.evaluate(() => {
+            persistedSettings['qr-assistant'].whitelist = ['m61-selection-helper-qr'];
+            applyQrWhitelist();
+          });
+          assert.equal(await page.locator('#m61-selection-helper-settings').isVisible(), true);
+          assert.equal(await page.locator('#script_container_other').isVisible(), false);
+          await page.evaluate(() => {
+            persistedSettings['qr-assistant'].enabled = false; applyQrWhitelist();
+          });
+        }
         await page.evaluate(() => {
           persistedSettings.quickReplyV2.isCombined = false;
-          document.getElementById('fixture-combined').append(document.createElement('span'));
+          document.querySelector('[data-fixture="combined"]').append(document.createElement('span'));
         });
         await page.waitForFunction(() => !!document.querySelector('#qr--bar > #m61-selection-helper-qr > #m61-selection-helper-settings'));
       }
@@ -141,6 +179,7 @@ const server = http.createServer((req, res) => {
       await page.evaluate(() => __tavernSelectionDeleteV1());
       assert.equal(await page.locator('#tsd-toolbar').count(), 0);
       assert.equal(await page.locator('#m61-selection-helper-settings').count(), 0);
+      if (expected === 'extension') assert.equal(await page.evaluate(() => qrAssistantExtensionApi.length), 0);
       await page.close();
       console.log(`PASS ${order}: shared settings, single instance, deletion/save, cleanup${expected === 'extension' ? ', in-panel native update' : ''}`);
     }
