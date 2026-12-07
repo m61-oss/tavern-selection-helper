@@ -95,3 +95,12 @@ test('keeps toolbar and floating eye within the visual viewport', () => {
   assert.deepEqual(core.clampPoint(-20, 999, 90, 44, { left: 0, top: 0, width: 390, height: 650 }), { x: 8, y: 598 });
   assert.deepEqual(core.clampPoint(999, -20, 44, 44, { left: 20, top: 30, width: 300, height: 500 }), { x: 268, y: 38 });
 });
+
+test('detects iPhone, iPad and iPadOS desktop-mode user agents', () => {
+  assert.equal(typeof core.isIOSUserAgent, 'function');
+  assert.equal(core.isIOSUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile'), true);
+  assert.equal(core.isIOSUserAgent('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15'), true);
+  assert.equal(core.isIOSUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15', 'MacIntel', 0), false);
+  assert.equal(core.isIOSUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15', 'MacIntel', 5), true);
+  assert.equal(core.isIOSUserAgent('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile'), false);
+});

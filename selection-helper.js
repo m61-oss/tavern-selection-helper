@@ -4,6 +4,9 @@
 (function () {
 function runSelectionHelper(environment) {
   'use strict';
+  function isIOSUserAgent(userAgent, platform = '', touchPoints = 0) {
+    return /iPad|iPhone|iPod/i.test(userAgent) || (platform === 'MacIntel' && touchPoints > 1);
+  }
   function canMap(raw, displayed) { return raw === displayed; }
   function locateLocal(source, shown, from, to, previewOnly = false) {
     function unique(text, part) {
@@ -159,7 +162,7 @@ function runSelectionHelper(environment) {
     };
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { canMap, locateContext, deleteSlice, sameSnapshot, clampPoint };
+    module.exports = { canMap, locateContext, deleteSlice, sameSnapshot, clampPoint, isIOSUserAgent };
     return;
   }
   const host = window.parent;
@@ -297,6 +300,7 @@ function runSelectionHelper(environment) {
   }
   config = config && typeof config === 'object' ? config : {};
   config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
+    iosSelectionAvoidance: config.iosSelectionAvoidance === true,
     maskEnabled: config.maskEnabled !== false,
     maskStyle: maskStyles.some(s => s.id === config.maskStyle) ? config.maskStyle : 'classic',
     maskStrength: Number.isFinite(config.maskStrength) ? Math.round(Math.max(0, Math.min(100, config.maskStrength))) : 65,
@@ -666,6 +670,7 @@ function runSelectionHelper(environment) {
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
+  const iosAvoidanceToggle = featureToggle('tsd-ios-selection-avoidance', 'iOS 选区菜单避让', config.iosSelectionAvoidance, 'fa-mobile-screen-button');
   const maskToggle = featureToggle('tsd-enable-mask', '打码', config.maskEnabled, 'fa-smog');
   const maskAppearance = make('details', 'tsd-mask-appearance', panelScroll);
   const maskSummary = make('summary', 'tsd-mask-summary', maskAppearance);
@@ -1044,6 +1049,7 @@ function runSelectionHelper(environment) {
     deleteConfirmToggle.checked = config.deleteConfirm;
     inlineEditToggle.checked = config.editEnabled;
     persistentEyeToggle.checked = config.persistentEye;
+    iosAvoidanceToggle.checked = config.iosSelectionAvoidance;
     layoutOverlays();
   }
   function openPanel(mode) {
@@ -1093,6 +1099,7 @@ function runSelectionHelper(environment) {
     if (!config.persistentEye) restoreRaw(undefined, true);
     saveConfig();
   });
+  listen(iosAvoidanceToggle, 'change', () => { config.iosSelectionAvoidance = iosAvoidanceToggle.checked; saveConfig(); schedule(); });
   listen(groupAdd, 'click', () => openEditor('group'));
   listen(groupEdit, 'click', () => openEditor('group', currentGroup()));
   listen(groupDelete, 'click', () => {
@@ -2128,7 +2135,9 @@ function runSelectionHelper(environment) {
         if (rect && (rect.bottom < v.top || rect.top > v.top + v.height)) { hiddenReason = '选区末尾在屏幕外'; toolbar.hidden = true; }
         if (!toolbar.hidden && rect) {
         const height = toolbar.getBoundingClientRect().height;
-        const y = rect.bottom + 22 + height + 8 > v.top + v.height ? rect.top - height - 16 : rect.bottom + 22;
+        const iosGap = config.iosSelectionAvoidance && isIOSUserAgent(host.navigator?.userAgent || '', host.navigator?.platform || '', host.navigator?.maxTouchPoints || 0) ? 44 : 0;
+        const y = rect.bottom + 22 + height + 8 + iosGap > v.top + v.height
+          ? rect.top - height - 16 - iosGap : rect.bottom + 22 + iosGap;
         placeToolbar({ x: rect.right + 12, y }, v);
         }
       }
@@ -2342,9 +2351,13 @@ function runSelectionHelper(environment) {
   }
   onEvent('GENERATION_STARTED', (type, options, dryRun) => {
     lastGenerationEvent = dryRun === true ? '试算开始（已忽略）' : '实际生成开始';
-    // ST emits STARTED for prompt-only dry runs, but returns without ENDED.
+    reset();
+  });
+  // Slash commands may interrupt Generate() after STARTED and before this event.
+  // Lock only after command processing has completed and real generation can proceed.
+  onEvent('GENERATION_AFTER_COMMANDS', (type, options, dryRun) => {
     if (dryRun === true) return;
-    generating = true; reset();
+    generating = true;
   });
   onEvent('GENERATION_ENDED', () => { lastGenerationEvent = '生成结束'; generating = false; schedule(); });
   onEvent('GENERATION_STOPPED', () => { lastGenerationEvent = '生成停止'; generating = false; schedule(); });
