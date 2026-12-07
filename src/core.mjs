@@ -1,8 +1,6 @@
 export function runSelectionHelper(environment) {
   'use strict';
-  function isIOSUserAgent(userAgent, platform = '', touchPoints = 0) {
-    return /iPad|iPhone|iPod/i.test(userAgent) || (platform === 'MacIntel' && touchPoints > 1);
-  }
+  function selectionToolbarGap(enabled) { return enabled ? 44 : 0; }
   function canMap(raw, displayed) { return raw === displayed; }
   function locateLocal(source, shown, from, to, previewOnly = false) {
     function unique(text, part) {
@@ -158,7 +156,7 @@ export function runSelectionHelper(environment) {
     };
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { canMap, locateContext, deleteSlice, sameSnapshot, clampPoint, isIOSUserAgent };
+    module.exports = { canMap, locateContext, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap };
     return;
   }
   const host = window.parent;
@@ -180,7 +178,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0-dev.6', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.0-dev.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -666,7 +664,7 @@ export function runSelectionHelper(environment) {
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
-  const iosAvoidanceToggle = featureToggle('tsd-ios-selection-avoidance', 'iOS 选区菜单避让', config.iosSelectionAvoidance, 'fa-mobile-screen-button');
+  const iosAvoidanceToggle = featureToggle('tsd-ios-selection-avoidance', '选区工具栏留空', config.iosSelectionAvoidance, 'fa-arrows-up-down');
   const maskToggle = featureToggle('tsd-enable-mask', '打码', config.maskEnabled, 'fa-smog');
   const maskAppearance = make('details', 'tsd-mask-appearance', panelScroll);
   const maskSummary = make('summary', 'tsd-mask-summary', maskAppearance);
@@ -824,6 +822,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["1.3.0-dev.7", [
+      "选区工具栏留空开关现在在所有设备上生效，开启后统一增加间距，不再识别设备类型。"
+    ]],
     ["1.3.0-dev.6", [
       "修复执行斜杠命令后，选区工具栏可能一直被生成状态锁定的问题。",
       "新增 iOS 选区菜单避让开关，开启后在选区与工具栏之间额外留出间距。"
@@ -2135,9 +2136,9 @@ export function runSelectionHelper(environment) {
         if (rect && (rect.bottom < v.top || rect.top > v.top + v.height)) { hiddenReason = '选区末尾在屏幕外'; toolbar.hidden = true; }
         if (!toolbar.hidden && rect) {
         const height = toolbar.getBoundingClientRect().height;
-        const iosGap = config.iosSelectionAvoidance && isIOSUserAgent(host.navigator?.userAgent || '', host.navigator?.platform || '', host.navigator?.maxTouchPoints || 0) ? 44 : 0;
-        const y = rect.bottom + 22 + height + 8 + iosGap > v.top + v.height
-          ? rect.top - height - 16 - iosGap : rect.bottom + 22 + iosGap;
+        const toolbarGap = selectionToolbarGap(config.iosSelectionAvoidance);
+        const y = rect.bottom + 22 + height + 8 + toolbarGap > v.top + v.height
+          ? rect.top - height - 16 - toolbarGap : rect.bottom + 22 + toolbarGap;
         placeToolbar({ x: rect.right + 12, y }, v);
         }
       }
