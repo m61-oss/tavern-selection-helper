@@ -2238,6 +2238,7 @@ function runSelectionHelper(environment) {
   function cancelInlineEdit() {
     const edit = inlineEdit;
     if (!edit) return;
+    edit.positionEvents?.abort();
     if (editPosition) {
       const rect = edit.input.getBoundingClientRect();
       editPosition.target = rect.bottom - viewport().top;
@@ -2245,6 +2246,7 @@ function runSelectionHelper(environment) {
       editPosition.closing = true;
     }
     inlineEdit = null;
+    edit.input.remove();
     editOrigin.remove();
     if (!edit.frameSelection) edit.container.replaceChildren(...edit.original);
     inlineActions.hidden = inlineFrame.hidden = true;
@@ -2256,22 +2258,31 @@ function runSelectionHelper(environment) {
     const p = captureEditableSelection();
     if (!p) return;
     if (p.frameSelection) {
-      beginEditPosition(p);
-      const rect = hostRect(p.range.getBoundingClientRect(), p.owner);
       const input = doc.createElement('span');
       input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
       input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
       input.textContent = p.selected;
       input.style.cssText = 'position:fixed!important;z-index:2147483001!important;max-width:calc(100vw - 24px);min-width:8ch;padding:4px 6px;background:var(--SmartThemeBlurTintColor,#222)!important;color:var(--SmartThemeBodyColor,#eee)!important';
-      input.style.left = `${Math.max(8, Math.min(rect.left, host.innerWidth - 240))}px`;
-      input.style.top = `${Math.max(8, Math.min(rect.top, host.innerHeight - 60))}px`;
       input.append(editOrigin); doc.body.append(input);
       inlineEdit = { p, input, frameSelection: true };
+      const placeInput = () => {
+        if (inlineEdit?.input !== input) return;
+        const current = hostRect(p.range.getBoundingClientRect(), p.owner), v = viewport();
+        input.style.left = `${Math.max(v.left + 8, Math.min(current.left, v.left + v.width - Math.max(120, input.offsetWidth) - 8))}px`;
+        input.style.top = `${Math.max(v.top + 8, Math.min(current.top, v.top + v.height - Math.max(44, input.offsetHeight) - inlineActions.offsetHeight - 16))}px`;
+        layoutOverlays();
+      };
+      inlineEdit.placeInput = placeInput;
+      inlineEdit.positionEvents = new host.AbortController();
+      const positionOptions = { passive: true, capture: true, signal: inlineEdit.positionEvents.signal };
+      doc.addEventListener('scroll', placeInput, positionOptions);
+      p.owner.addEventListener('scroll', placeInput, positionOptions);
+      p.owner.defaultView.addEventListener('scroll', placeInput, { passive: true, signal: inlineEdit.positionEvents.signal });
       inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
       input.focus({ preventScroll: true });
       const selection = host.getSelection(), caret = doc.createRange();
       caret.selectNodeContents(input); caret.collapse(false); selection.removeAllRanges(); selection.addRange(caret);
-      editPosition?.align(); layoutOverlays(); schedule(); return;
+      placeInput(); schedule(); return;
     }
     const range = p.range.cloneRange();
     const container = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
@@ -2449,7 +2460,11 @@ function runSelectionHelper(environment) {
     protectEndpoints(); schedule();
   });
   listen(doc, 'scroll', () => { if (!inlineEdit) { endpointScrollAt = Date.now(); schedule(); } }, { capture: true, passive: true });
-  const editViewportChanged = () => { if (editPosition) editPosition.changed(); else schedule(); };
+  const editViewportChanged = () => {
+    if (inlineEdit?.frameSelection) inlineEdit.placeInput?.();
+    else if (editPosition) editPosition.changed();
+    else schedule();
+  };
   listen(host, 'resize', editViewportChanged);
   if (host.visualViewport) {
     listen(host.visualViewport, 'resize', editViewportChanged);

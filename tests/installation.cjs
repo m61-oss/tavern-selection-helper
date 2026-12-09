@@ -101,6 +101,46 @@ const server = http.createServer((req, res) => {
       await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
       await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
       await page.evaluate(() => window.emit('stop'));
+      await page.evaluate(() => {
+        const area = document.querySelector('.mes[mesid="1"] .mes_text');
+        area.replaceChildren();
+        const frame = document.createElement('iframe');
+        frame.srcdoc = '<!doctype html><body style="padding-top:60px;min-height:800px">这是一段 加粗文字，以及原始标签</body>';
+        area.append(frame);
+      });
+      await page.waitForFunction(() => {
+        const frame = document.querySelector('.mes[mesid="1"] iframe');
+        return frame?.contentDocument?.getElementById('tsd-mask-style');
+      });
+      await page.evaluate(() => {
+        const frame = document.querySelector('.mes[mesid="1"] iframe');
+        const text = frame.contentDocument.body.firstChild;
+        const range = frame.contentDocument.createRange();
+        range.setStart(text, 5); range.setEnd(text, 7);
+        const selection = frame.contentWindow.getSelection();
+        selection.removeAllRanges(); selection.addRange(range);
+        frame.contentDocument.dispatchEvent(new Event('selectionchange'));
+      });
+      await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
+      assert.equal(await page.locator('#tsd-delete').isVisible(), true, 'iframe text selection exposes delete');
+      await page.locator('#tsd-inline-edit').click();
+      await page.waitForFunction(() => !!document.querySelector('.tsd-inline-input'));
+      await page.mouse.wheel(0, 140);
+      await page.waitForTimeout(100);
+      const iframeEditGeometry = await page.evaluate(() => {
+        const frame = document.querySelector('.mes[mesid="1"] iframe');
+        const range = frame.contentDocument.getSelection().getRangeAt(0);
+        const frameRect = frame.getBoundingClientRect(), selectedRect = range.getBoundingClientRect();
+        const input = document.querySelector('.tsd-inline-input').getBoundingClientRect();
+        return { selectedTop: frameRect.top + selectedRect.top, inputTop: input.top };
+      });
+      assert.ok(Math.abs(iframeEditGeometry.selectedTop - iframeEditGeometry.inputTop) < 24,
+        `iframe edit input follows the selected text while the page scrolls (${iframeEditGeometry.selectedTop}, ${iframeEditGeometry.inputTop})`);
+      await page.locator('#tsd-inline-cancel').click();
+      assert.equal(await page.locator('.tsd-inline-input').count(), 0, 'cancel removes the iframe edit input');
+      assert.equal(await page.locator('#tsd-edit-origin').count(), 0, 'cancel removes the iframe edit anchor');
+      assert.equal(await page.locator('#tsd-inline-actions').count(), 0, 'cancel removes iframe edit actions');
+      assert.equal(await page.locator('#tsd-inline-frame').count(), 0, 'cancel removes the iframe edit outline');
       if (expected === 'extension') {
         assert.equal(await page.evaluate(() => window.qrAssistantExtensionApi?.filter(row => row.dom_id === 'm61-selection-helper-qr').length), 1);
         assert.equal(await page.locator('#extensions_settings2 #m61-selection-helper-settings').count(), 0);
