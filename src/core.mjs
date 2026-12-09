@@ -187,7 +187,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0-dev.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.0-dev.9', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -831,6 +831,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["1.3.0-dev.9", [
+      "修复 iframe 内选中文字后，编辑框在页面滚动时不跟随文字，以及编辑结束后输入框可能残留的问题。"
+    ]],
     ["1.3.0-dev.8", [
       "内嵌 iframe 里的选区现在也能使用删除、替换、编辑和原文查看；仅当选中文字在该楼原文中唯一且完全一致时才执行。"
     ]],
