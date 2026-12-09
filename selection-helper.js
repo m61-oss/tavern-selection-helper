@@ -419,10 +419,10 @@ function runSelectionHelper(environment) {
     #tsd-toolbar,#tsd-float,#tsd-confirm,#tsd-notice{box-sizing:border-box;letter-spacing:0;font-family:system-ui,sans-serif;color:var(--SmartThemeBodyColor,#eee)}
     #tsd-toolbar[hidden],#tsd-toolbar button[hidden],#tsd-float[hidden],#tsd-confirm[hidden],#tsd-notice[hidden],#tsd-panel[hidden],#tsd-panel [hidden]{display:none!important}
     #tsd-toolbar,#tsd-float{position:fixed;z-index:2147483000;background:#252525e0;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .88);border:1px solid var(--SmartThemeBorderColor,#777);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);box-shadow:none;user-select:none;-webkit-user-select:none}
-    #tsd-toolbar{display:flex;border-radius:6px;padding:0;gap:4px}
-    #tsd-toolbar button,#tsd-float{box-sizing:border-box;min-width:0;min-height:0;margin:0;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;color:inherit;font-size:15px;line-height:1;box-shadow:none;text-shadow:none}
-    #tsd-toolbar button{border:0;border-radius:4px;background:transparent;touch-action:manipulation}
-    #tsd-toolbar button:hover,#tsd-float:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+    #tsd-toolbar,#tsd-inline-actions{display:flex;border-radius:6px;padding:0;gap:4px}
+    #tsd-toolbar button,#tsd-inline-actions button,#tsd-float{box-sizing:border-box;min-width:0;min-height:0;margin:0;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;color:inherit;font-size:15px;line-height:1;box-shadow:none;text-shadow:none}
+    #tsd-toolbar button,#tsd-inline-actions button{border:0;border-radius:4px;background:transparent;touch-action:manipulation}
+    #tsd-toolbar button:hover,#tsd-inline-actions button:hover,#tsd-float:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
     #tsd-float{color:var(--SmartThemeBodyColor,#eee);background:transparent;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 45%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -502,7 +502,7 @@ function runSelectionHelper(environment) {
       --tsd-hover:color-mix(in srgb,var(--tsd-text) 10%,transparent);
       --tsd-active:color-mix(in srgb,var(--tsd-text) 14%,transparent);
     }
-    #tsd-toolbar,#tsd-dialog,#tsd-notice,#tsd-panel-dialog,#tsd-panel.tsd-picker #tsd-panel-dialog{
+    #tsd-toolbar,#tsd-inline-actions,#tsd-dialog,#tsd-notice,#tsd-panel-dialog,#tsd-panel.tsd-picker #tsd-panel-dialog{
       background:#252525eb;background:rgb(from var(--SmartThemeBlurTintColor,#252525) r g b / .92);
       color:var(--tsd-text);border-color:var(--tsd-border);
       backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
@@ -583,10 +583,9 @@ function runSelectionHelper(environment) {
     #tsd-inline-frame{position:absolute;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible}
     #tsd-inline-frame svg{display:block;overflow:visible;pointer-events:none!important}
     #tsd-inline-frame[hidden]{display:none!important}
-    #tsd-inline-actions{position:absolute;white-space:nowrap;width:max-content;pointer-events:auto;z-index:2147483002;display:flex;gap:4px;padding:2px;border:1px solid var(--tsd-border);border-radius:6px;color:var(--SmartThemeBodyColor,#eee);font-family:system-ui,sans-serif;box-sizing:border-box;user-select:none;-webkit-user-select:none}
+    #tsd-inline-actions{position:absolute;white-space:nowrap;width:max-content;pointer-events:auto;z-index:2147483002;border:1px solid var(--tsd-border);color:var(--SmartThemeBodyColor,#eee);font-family:system-ui,sans-serif;box-sizing:border-box;user-select:none;-webkit-user-select:none}
     #tsd-inline-actions[hidden]{display:none!important}
-    #tsd-inline-actions button{display:grid;place-items:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;color:inherit;font-size:15px;cursor:pointer}
-    #tsd-inline-actions button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+    #tsd-inline-actions button{color:inherit}
     #tsd-inline-actions button:focus-visible{outline:2px solid currentColor}
     #tsd-panel:not(.tsd-picker){padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));-webkit-text-size-adjust:100%;text-size-adjust:100%}
     #tsd-panel:not(.tsd-picker) #tsd-panel-dialog{width:336px;font-size:12px;line-height:1.5;border-radius:12px}
