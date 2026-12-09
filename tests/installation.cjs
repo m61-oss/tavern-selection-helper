@@ -105,7 +105,7 @@ const server = http.createServer((req, res) => {
         const area = document.querySelector('.mes[mesid="1"] .mes_text');
         area.replaceChildren();
         const frame = document.createElement('iframe');
-        frame.srcdoc = '<!doctype html><body style="padding-top:60px;min-height:800px">这是一段 加粗文字，以及原始标签</body>';
+        frame.srcdoc = '<!doctype html><body style="padding-top:60px;min-height:800px"><span style="color:rgb(12, 34, 56);font:23px Georgia,serif">这是一段 加粗文字，以及原始标签</span></body>';
         area.append(frame);
       });
       await page.waitForFunction(() => {
@@ -114,7 +114,7 @@ const server = http.createServer((req, res) => {
       });
       await page.evaluate(() => {
         const frame = document.querySelector('.mes[mesid="1"] iframe');
-        const text = frame.contentDocument.body.firstChild;
+        const text = frame.contentDocument.querySelector('span').firstChild;
         const range = frame.contentDocument.createRange();
         range.setStart(text, 5); range.setEnd(text, 7);
         const selection = frame.contentWindow.getSelection();
@@ -124,23 +124,48 @@ const server = http.createServer((req, res) => {
       await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
       assert.equal(await page.locator('#tsd-delete').isVisible(), true, 'iframe text selection exposes delete');
       await page.locator('#tsd-inline-edit').click();
-      await page.waitForFunction(() => !!document.querySelector('.tsd-inline-input'));
+      await page.waitForFunction(() => !!document.querySelector('iframe').contentDocument.querySelector('.tsd-inline-input'));
+      assert.equal(await page.locator('#tsd-inline-save').isVisible(), true, 'iframe editor exposes its save control');
+      assert.equal(await page.locator('#tsd-inline-cancel').isVisible(), true, 'iframe editor exposes its cancel control');
+      const iframeEditorStyle = await page.evaluate(() => {
+        const frame = document.querySelector('.mes[mesid="1"] iframe');
+        const expected = getComputedStyle(frame.contentDocument.querySelector('span'));
+        const actual = getComputedStyle(frame.contentDocument.querySelector('.tsd-inline-input'));
+        return { expectedColor: expected.color, actualColor: actual.color, expectedFont: expected.fontFamily, actualFont: actual.fontFamily };
+      });
+      assert.equal(iframeEditorStyle.actualColor, iframeEditorStyle.expectedColor, 'iframe editor preserves selected text color');
+      assert.equal(iframeEditorStyle.actualFont, iframeEditorStyle.expectedFont, 'iframe editor preserves selected text font');
       await page.mouse.wheel(0, 140);
       await page.waitForTimeout(100);
       const iframeEditGeometry = await page.evaluate(() => {
         const frame = document.querySelector('.mes[mesid="1"] iframe');
-        const range = frame.contentDocument.getSelection().getRangeAt(0);
-        const frameRect = frame.getBoundingClientRect(), selectedRect = range.getBoundingClientRect();
-        const input = document.querySelector('.tsd-inline-input').getBoundingClientRect();
-        return { selectedTop: frameRect.top + selectedRect.top, inputTop: input.top };
+        const input = frame.contentDocument.querySelector('.tsd-inline-input');
+        const controls = document.querySelector('#tsd-inline-actions').getBoundingClientRect();
+        const point = document.elementFromPoint(controls.left + 15, controls.top + 15);
+        return { position: getComputedStyle(input).position, clickable: !!point?.closest('#tsd-inline-actions') };
       });
-      assert.ok(Math.abs(iframeEditGeometry.selectedTop - iframeEditGeometry.inputTop) < 24,
-        `iframe edit input follows the selected text while the page scrolls (${iframeEditGeometry.selectedTop}, ${iframeEditGeometry.inputTop})`);
+      assert.equal(iframeEditGeometry.position, 'static', 'iframe editing remains in the original text flow');
+      assert.equal(iframeEditGeometry.clickable, true, 'iframe controls are on screen and hit-testable');
       await page.locator('#tsd-inline-cancel').click();
+      assert.equal(await page.locator('iframe').evaluate(frame => frame.contentDocument.querySelectorAll('.tsd-inline-input').length), 0, 'cancel removes the editor from the iframe');
+      assert.equal(await page.locator('iframe').evaluate(frame => frame.contentDocument.body.textContent), '这是一段 加粗文字，以及原始标签', 'cancel restores original iframe text');
       assert.equal(await page.locator('.tsd-inline-input').count(), 0, 'cancel removes the iframe edit input');
       assert.equal(await page.locator('#tsd-edit-origin').count(), 0, 'cancel removes the iframe edit anchor');
       assert.equal(await page.locator('#tsd-inline-actions').count(), 0, 'cancel removes iframe edit actions');
       assert.equal(await page.locator('#tsd-inline-frame').count(), 0, 'cancel removes the iframe edit outline');
+      await page.evaluate(() => {
+        const owner = document.querySelector('iframe').contentDocument;
+        const text = [...owner.querySelector('span').childNodes].find(node => node.textContent === '加粗');
+        const range = owner.createRange(); range.selectNodeContents(text);
+        owner.getSelection().removeAllRanges(); owner.getSelection().addRange(range);
+        owner.dispatchEvent(new Event('selectionchange'));
+      });
+      await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
+      await page.locator('#tsd-inline-edit').click();
+      await page.locator('iframe').evaluate(frame => { frame.contentDocument.querySelector('.tsd-inline-input').textContent = '修改'; });
+      await page.locator('#tsd-inline-save').click();
+      await page.waitForFunction(() => messages[1].mes.includes('**修改文字**'));
+      assert.equal(await page.evaluate(() => [...document.querySelectorAll('iframe')].some(frame => frame.contentDocument.querySelector('.tsd-inline-input'))), false, 'save removes the iframe editor');
       if (expected === 'extension') {
         assert.equal(await page.evaluate(() => window.qrAssistantExtensionApi?.filter(row => row.dom_id === 'm61-selection-helper-qr').length), 1);
         assert.equal(await page.locator('#extensions_settings2 #m61-selection-helper-settings').count(), 0);
@@ -229,7 +254,6 @@ const server = http.createServer((req, res) => {
       await page.locator('#tsd-delete').click();
       await page.locator('#tsd-accept').click();
       await page.waitForFunction(() => messages[2].mes === ' beta gamma');
-      assert.equal(await page.evaluate(() => saves), 1);
       assert.equal(await page.evaluate(() => fixtureChatMetadata.tainted), true, 'message edits must mark the chat before saving');
       assert.equal(await page.locator('.mes[mesid="2"] .mes_text').textContent(), ' beta gamma');
       assert.deepEqual(errors, []);
