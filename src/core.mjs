@@ -146,6 +146,15 @@ export function runSelectionHelper(environment) {
     }
     return text.slice(0, start) + text.slice(end);
   }
+  function locateFrameSelection(source, selected) {
+    if (typeof source !== 'string' || typeof selected !== 'string' || !selected) return null;
+    const start = source.indexOf(selected);
+    if (start < 0 || source.indexOf(selected, start + 1) >= 0) return null;
+    const end = start + selected.length;
+    const splitsSurrogate = n => n > 0 && n < source.length &&
+      /[\uD800-\uDBFF]/.test(source[n - 1]) && /[\uDC00-\uDFFF]/.test(source[n]);
+    return splitsSurrogate(start) || splitsSurrogate(end) ? null : { start, end };
+  }
   function sameSnapshot(a, b) {
     return !!a && !!b && !a.editing && !b.editing && ['chat', 'character', 'group', 'id', 'swipe', 'text', 'token'].every(k => a[k] === b[k]);
   }
@@ -156,7 +165,7 @@ export function runSelectionHelper(environment) {
     };
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { canMap, locateContext, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap };
+    module.exports = { canMap, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap };
     return;
   }
   const host = window.parent;
@@ -178,7 +187,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0-dev.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.0-dev.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -822,6 +831,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["1.3.0-dev.8", [
+      "内嵌 iframe 里的选区现在也能使用删除、替换、编辑和原文查看；仅当选中文字在该楼原文中唯一且完全一致时才执行。"
+    ]],
     ["1.3.0-dev.7", [
       "选区工具栏留空开关现在在所有设备上生效，开启后统一增加间距，不再识别设备类型。"
     ]],
@@ -1150,7 +1162,8 @@ export function runSelectionHelper(environment) {
     const p = pending;
     if (!p || busy || !config.replaceEnabled) return;
     if (blocked() || !sameSnapshot(p, snapshot(p.id))) { closePanel(); notify('消息或聊天已变化，已取消替换，请重新选择。'); return; }
-    const located = p.area.isConnected && locateSource(p.area, p.range, p.text);
+    const sourceArea = p.frameSelection ? doc.querySelector(`.mes[mesid="${p.id}"] .mes_text`) : p.area;
+    const located = sourceArea?.isConnected && frameCaptureCurrent(p) && locateCaptured(p);
     if (p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       closePanel(); notify('显示内容已变化，请重新选择，或点眼睛查看原文。'); return;
     }
@@ -1210,13 +1223,14 @@ export function runSelectionHelper(environment) {
   }
   function beginEditPosition(p) {
     releaseEditPosition();
-    const rects = p.range.getClientRects(), line = rects[rects.length - 1];
-    const row = p.area.closest('.mes');
+    const rects = p.range.getClientRects(); let line = rects[rects.length - 1];
+    if (p.frameSelection && line) line = hostRect(line, p.owner);
+    const row = p.frameSelection ? doc.querySelector(`.mes[mesid="${p.id}"]`) : p.area.closest('.mes');
     if (!line || !row) return;
-    const chat = p.area.closest('#chat') || doc.scrollingElement;
+    const chat = p.frameSelection ? doc.querySelector('#chat') || doc.scrollingElement : p.area.closest('#chat') || doc.scrollingElement;
     const styles = [];
     const remember = (parent, property) => styles.push({ parent, property, value: parent.style.getPropertyValue(property), priority: parent.style.getPropertyPriority(property) });
-    for (let parent = p.area; parent; parent = parent.parentElement) {
+    for (let parent = p.frameSelection ? row : p.area; parent; parent = parent.parentElement) {
       if (parent !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(parent).overflowY)) continue;
       for (const property of ['overflow-anchor', 'scroll-behavior']) {
         remember(parent, property);
@@ -1428,6 +1442,30 @@ export function runSelectionHelper(environment) {
   function areaOf(node) {
     const el = node?.nodeType === 1 ? node : node?.parentElement;
     return el?.closest('.tsd-raw, .mes_text');
+  }
+  function sourceAreaForFrame(owner) {
+    try {
+      let current = owner;
+      while (current !== doc) {
+        const frame = current.defaultView?.frameElement;
+        if (!frame?.isConnected || frame.contentDocument !== current) return null;
+        if (frame.ownerDocument === doc) return areaOf(frame) || null;
+        current = frame.ownerDocument;
+      }
+    } catch { return null; }
+    return null;
+  }
+  function messageFrameFor(owner) {
+    try {
+      let current = owner;
+      while (current !== doc) {
+        const frame = current.defaultView?.frameElement;
+        if (!frame?.isConnected || frame.contentDocument !== current) return null;
+        if (frame.ownerDocument === doc) return frame;
+        current = frame.ownerDocument;
+      }
+    } catch { return null; }
+    return null;
   }
   let mappingReason = '';
   function locateSource(area, range, text) {
@@ -1770,7 +1808,12 @@ export function runSelectionHelper(environment) {
           found.add(child);
           if (!frameDocuments.has(child)) {
             const css = child.createElement('style'); css.id = 'tsd-mask-style'; css.textContent = maskCSS; child.head.append(css);
-            const selected = () => { selectionDocument = child; schedule(); };
+            const selected = () => {
+              const selection = child.getSelection();
+              if (selection && !selection.isCollapsed && selection.rangeCount) selectionDocument = child;
+              else if (selectionDocument === child) selectionDocument = doc;
+              schedule();
+            };
             const scrolled = () => schedule();
             child.addEventListener('selectionchange', selected);
             child.addEventListener('click', maskClick, true);
@@ -1807,6 +1850,14 @@ export function runSelectionHelper(environment) {
     const area = owner === doc ? areaOf(range.startContainer) : owner.body;
     if (!area || !area.contains(range.endContainer) || area.closest('.tsd-source-hidden')) return null;
     if (owner === doc && !area.closest('#chat .mes[mesid]')) return null;
+    if (owner !== doc) {
+      const sourceArea = sourceAreaForFrame(owner), row = sourceArea?.closest('.mes[mesid]');
+      const id = Number(row?.getAttribute('mesid'));
+      if (Number.isInteger(id) && id >= 0 && !row.querySelector('.edit_textarea')) {
+        return { id, area: owner.body, sourceArea, owner, range: range.cloneRange(), frameArea: owner.body,
+          messageFrame: messageFrameFor(owner), frameSelection: true };
+      }
+    }
     return { area, owner, range: range.cloneRange(), maskOnly: true };
   }
   function hostRect(rect, owner) {
@@ -1848,6 +1899,7 @@ export function runSelectionHelper(environment) {
     removeMasks(); clearSelection(); toolbar.hidden = true; schedule();
   });
   function readSelection() {
+    if (selectionDocument !== doc) return readMaskSelection();
     const selection = host.getSelection();
     if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null;
     const range = selection.getRangeAt(0), area = areaOf(range.startContainer);
@@ -1863,8 +1915,16 @@ export function runSelectionHelper(environment) {
   function captureSelection() {
     const current = readSelection();
     if (!current) return null;
-    const { id, area, range } = current;
+    const { id, range } = current;
+    const area = current.frameSelection ? current.sourceArea : current.area;
     const snap = snapshot(id); if (!snap) return null;
+    if (current.frameSelection) {
+      const selected = range.toString();
+      const located = locateFrameSelection(snap.text, selected);
+      return { ...snap, start: located?.start, end: located?.end, mapped: !!located, area,
+        selected, range: range.cloneRange(), frameSelection: true, owner: current.owner, frameArea: current.frameArea,
+        messageFrame: current.messageFrame };
+    }
     const view = rawViews.get(id);
     if (view?.preview === area && !sameSnapshot(view.snap, snap)) {
       restoreRaw(); notify('消息已变化，请重新选择。'); schedule(); return null;
@@ -1877,13 +1937,27 @@ export function runSelectionHelper(environment) {
     return { ...snap, start: located?.start ?? start, end: located?.end ?? end, mapped: !!located, area, selected: range.toString(), range: range.cloneRange() };
   }
   function clearSelection() { endpointMemory = null; host.getSelection()?.removeAllRanges(); picked = null; }
+  function locateCaptured(p) {
+    if (p.frameSelection) {
+      return p.range.toString() === p.selected ? locateFrameSelection(p.text, p.selected) : null;
+    }
+    return locateSource(p.area, p.range, p.text);
+  }
+  function frameCaptureCurrent(p) {
+    if (!p?.frameSelection) return true;
+    const row = doc.querySelector(`.mes[mesid="${p.id}"]`), frame = p.messageFrame;
+    return !!row && !!frame?.isConnected &&
+      frame.closest('.mes[mesid]') === row && p.area === areaOf(frame) &&
+      p.area.contains(frame) && frameConnected(p.owner) &&
+      p.frameArea.contains(p.range.startContainer) && p.frameArea.contains(p.range.endContainer);
+  }
   function captureEditableSelection() {
     removeMasks();
     const p = captureSelection();
     if (!p || blocked()) return null;
     if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return null; }
-    const located = locateSource(p.area, p.range, p.text);
-    if (!p.mapped || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
+    const located = locateCaptured(p);
+    if (!p.mapped || !frameCaptureCurrent(p) || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return null;
     }
@@ -2168,7 +2242,7 @@ export function runSelectionHelper(environment) {
     }
     inlineEdit = null;
     editOrigin.remove();
-    edit.container.replaceChildren(...edit.original);
+    if (!edit.frameSelection) edit.container.replaceChildren(...edit.original);
     inlineActions.hidden = inlineFrame.hidden = true;
     clearSelection();
     if (editPosition) editPosition.changed(); else schedule();
@@ -2177,6 +2251,24 @@ export function runSelectionHelper(environment) {
     if (!config.editEnabled) return;
     const p = captureEditableSelection();
     if (!p) return;
+    if (p.frameSelection) {
+      beginEditPosition(p);
+      const rect = hostRect(p.range.getBoundingClientRect(), p.owner);
+      const input = doc.createElement('span');
+      input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
+      input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
+      input.textContent = p.selected;
+      input.style.cssText = 'position:fixed!important;z-index:2147483001!important;max-width:calc(100vw - 24px);min-width:8ch;padding:4px 6px;background:var(--SmartThemeBlurTintColor,#222)!important;color:var(--SmartThemeBodyColor,#eee)!important';
+      input.style.left = `${Math.max(8, Math.min(rect.left, host.innerWidth - 240))}px`;
+      input.style.top = `${Math.max(8, Math.min(rect.top, host.innerHeight - 60))}px`;
+      input.append(editOrigin); doc.body.append(input);
+      inlineEdit = { p, input, frameSelection: true };
+      inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
+      input.focus({ preventScroll: true });
+      const selection = host.getSelection(), caret = doc.createRange();
+      caret.selectNodeContents(input); caret.collapse(false); selection.removeAllRanges(); selection.addRange(caret);
+      editPosition?.align(); layoutOverlays(); schedule(); return;
+    }
     const range = p.range.cloneRange();
     const container = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
     const pathTo = node => {
@@ -2220,6 +2312,13 @@ export function runSelectionHelper(environment) {
     if (!sameSnapshot(p, snapshot(p.id))) {
       cancelInlineEdit(); notify('消息或聊天已变化，已取消编辑，请重新选择。'); return;
     }
+    if (p.frameSelection) {
+      const located = locateCaptured(p);
+      const sourceArea = doc.querySelector(`.mes[mesid="${p.id}"] .mes_text`);
+      if (!frameCaptureCurrent(p) || p.area !== sourceArea || !located || located.start !== p.start || located.end !== p.end) {
+        cancelInlineEdit(); notify('内嵌内容已变化，已取消编辑，请重新选择。'); return;
+      }
+    }
     const position = editPosition;
     if (position && value !== p.selected) position.saving = true;
     cancelInlineEdit();
@@ -2233,9 +2332,9 @@ export function runSelectionHelper(environment) {
   listen(eye, 'click', () => {
     removeMasks();
     const p = captureSelection();
-    if (!p || blocked() || !sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return; }
-    if (rawViews.get(p.id)?.preview === p.area) { restoreRaw(p.id, true); schedule(); return; }
-    const location = locateSource(p.area, p.range, p.text) || locateRenderedContext(p.area, p.range, p.text, true);
+    if (!p || blocked() || !sameSnapshot(p, snapshot(p.id)) || !frameCaptureCurrent(p)) { notify('消息已变化，请重新选择。'); schedule(); return; }
+    if (rawViews.get(p.id)?.preview) { restoreRaw(p.id, true); schedule(); return; }
+    const location = locateCaptured(p) || (!p.frameSelection && locateRenderedContext(p.area, p.range, p.text, true));
     restoreRaw();
     const text = showRaw(p);
     if (location && text.firstChild) {
@@ -2293,7 +2392,8 @@ export function runSelectionHelper(environment) {
     const p = pending;
     if (!p || busy) return;
     if (blocked() || !sameSnapshot(p, snapshot(p.id))) { closeConfirm(); notify('消息或聊天已变化，已取消删除，请重新选择。'); return; }
-    const located = p.area.isConnected && locateSource(p.area, p.range, p.text);
+    const sourceArea = p.frameSelection ? doc.querySelector(`.mes[mesid="${p.id}"] .mes_text`) : p.area;
+    const located = sourceArea?.isConnected && frameCaptureCurrent(p) && locateCaptured(p);
     if (p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
       closeConfirm(); notify('显示内容已变化，请重新选择，或点眼睛查看原文。'); return;
     }
@@ -2337,7 +2437,13 @@ export function runSelectionHelper(environment) {
     preserveReadingPosition(readingPosition);
     schedule();
   });
-  listen(doc, 'selectionchange', () => { if (!inlineEdit) { selectionDocument = doc; protectEndpoints(); schedule(); } });
+  listen(doc, 'selectionchange', () => {
+    if (inlineEdit) return;
+    const selection = doc.getSelection();
+    if (selection && !selection.isCollapsed && selection.rangeCount) selectionDocument = doc;
+    else if (selectionDocument === doc) selectionDocument = doc;
+    protectEndpoints(); schedule();
+  });
   listen(doc, 'scroll', () => { if (!inlineEdit) { endpointScrollAt = Date.now(); schedule(); } }, { capture: true, passive: true });
   const editViewportChanged = () => { if (editPosition) editPosition.changed(); else schedule(); };
   listen(host, 'resize', editViewportChanged);

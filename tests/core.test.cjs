@@ -39,6 +39,15 @@ test('context alignment keeps duplicates distinct and refuses uncertain ranges',
   assert.equal(core.locateContext('abc','axc',1,2),null);
   assert.deepEqual(core.locateContext('a'.repeat(2000)+'b','a'.repeat(2000),0,1),{start:0,end:1});
 });
+test('iframe mapping accepts only one exact occurrence and rejects split surrogate pairs', () => {
+  assert.equal(typeof core.locateFrameSelection, 'function');
+  const source = '<content>前文</content><panel><b>我笑了。</b></panel><tail>后文</tail>';
+  const start = source.indexOf('我笑');
+  assert.deepEqual(core.locateFrameSelection(source, '我笑'), { start, end: start + 2 });
+  assert.equal(core.locateFrameSelection('我笑了。我笑了。', '我笑'), null);
+  assert.equal(core.locateFrameSelection(source, '我哭'), null);
+  assert.equal(core.locateFrameSelection('😀', '\uD83D'), null);
+});
 test('long whole body maps at the selected occurrence inside simple outer tags', () => {
   const body = '我笑了。'.repeat(650);
   assert.deepEqual(core.locateContext('<content>'+body+'</content>',body+'\n\n',1200,1201),{start:1209,end:1210});
