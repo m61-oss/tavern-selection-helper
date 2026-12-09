@@ -187,7 +187,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0-dev.9', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.0-dev.10', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -574,12 +574,15 @@ export function runSelectionHelper(environment) {
     #tsd-panel.tsd-picker .tsd-phrase-use:hover{background:var(--tsd-hover);border-color:color-mix(in srgb,var(--tsd-text) 22%,transparent)}
     #tsd-editor input,#tsd-editor textarea{background:var(--tsd-veil);border-color:var(--tsd-border);border-radius:8px}
     .tsd-inline-input{display:inline;white-space:pre-wrap!important;overflow-wrap:normal!important;word-break:normal!important;outline:1.25px dashed color-mix(in srgb,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#80bfa5)) 70%,transparent)!important;outline-offset:2px!important;background:color-mix(in srgb,var(--SmartThemeQuoteColor,var(--SmartThemeBodyColor,#80bfa5)) 8%,transparent)!important;box-shadow:none!important;border-radius:5px;min-width:1ch;user-select:text!important;-webkit-user-select:text!important}
+    .tsd-frame-inline-input{display:block!important;box-sizing:border-box!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal!important;outline:1px solid rgba(225,232,240,.58)!important;outline-offset:2px!important;background:rgba(34,38,44,.96)!important;color:#f2f4f7!important;-webkit-text-fill-color:#f2f4f7!important;box-shadow:0 2px 8px rgba(0,0,0,.24)!important;border-radius:4px!important;padding:5px 7px!important;min-width:8ch;user-select:text!important;-webkit-user-select:text!important}
     .tsd-inline-input.tsd-inline-multiline{outline:none!important;background:transparent!important;box-shadow:none!important}
+    .tsd-frame-inline-input.tsd-inline-multiline{outline:1px solid rgba(225,232,240,.58)!important;background:rgba(34,38,44,.96)!important;box-shadow:0 2px 8px rgba(0,0,0,.24)!important}
     #tsd-edit-origin{position:absolute;top:0;left:0;width:0;height:0;overflow:visible;pointer-events:none}
     #tsd-inline-frame{position:absolute;box-sizing:border-box;z-index:2147483000;pointer-events:none!important;background:transparent!important;border:0!important;box-shadow:none!important;overflow:visible}
     #tsd-inline-frame svg{display:block;overflow:visible;pointer-events:none!important}
     #tsd-inline-frame[hidden]{display:none!important}
     #tsd-inline-actions{position:absolute;white-space:nowrap;width:max-content;pointer-events:auto;z-index:2147483001;display:flex;gap:4px;padding:2px;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:6px;background:var(--SmartThemeBlurTintColor,#252525);color:var(--SmartThemeBodyColor,#eee)}
+    #tsd-inline-actions.tsd-frame-edit-controls{border-color:rgba(225,232,240,.32);background:rgba(34,38,44,.96);color:#f2f4f7}
     #tsd-inline-actions[hidden]{display:none!important}
     #tsd-inline-actions button{display:grid;place-items:center;width:30px;height:30px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;color:inherit;font-size:15px;cursor:pointer}
     #tsd-inline-actions button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
@@ -831,6 +834,10 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["1.3.0-dev.10", [
+      "修复 iframe 编辑框不跟随选区滚动、外观受酒馆美化影响，以及输入光标跑到取消按钮旁的问题。",
+      "将 iframe 编辑输入框与确认、取消按钮分离。"
+    ]],
     ["1.3.0-dev.9", [
       "修复 iframe 内选中文字后，编辑框在页面滚动时不跟随文字，以及编辑结束后输入框可能残留的问题。"
     ]],
@@ -1390,8 +1397,8 @@ export function runSelectionHelper(environment) {
         svg.setAttribute('width', Math.max(8, rect.width + 6)); svg.setAttribute('height', Math.max(8, rect.height + 6));
         const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', d);
-        path.setAttribute('fill', 'color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, #80bfa5)) 8%, transparent)');
-        path.setAttribute('stroke', 'color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, #80bfa5)) 70%, transparent)');
+        path.setAttribute('fill', inlineEdit.frameSelection ? 'rgba(34,38,44,.12)' : 'color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, #80bfa5)) 8%, transparent)');
+        path.setAttribute('stroke', inlineEdit.frameSelection ? 'rgba(225,232,240,.58)' : 'color-mix(in srgb, var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor, #80bfa5)) 70%, transparent)');
         path.setAttribute('stroke-width', '1.25'); path.setAttribute('stroke-dasharray', '4 3');
         path.setAttribute('stroke-linejoin', 'round'); svg.append(path);
         inlineFrame.replaceChildren(svg);
@@ -2247,6 +2254,8 @@ export function runSelectionHelper(environment) {
     inlineEdit = null;
     edit.input.remove();
     editOrigin.remove();
+    editOrigin.style.cssText = '';
+    inlineActions.classList.remove('tsd-frame-edit-controls');
     if (!edit.frameSelection) edit.container.replaceChildren(...edit.original);
     inlineActions.hidden = inlineFrame.hidden = true;
     clearSelection();
@@ -2258,11 +2267,14 @@ export function runSelectionHelper(environment) {
     if (!p) return;
     if (p.frameSelection) {
       const input = doc.createElement('span');
-      input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
+      input.className = 'tsd-inline-input tsd-frame-inline-input'; input.contentEditable = 'plaintext-only';
       input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
       input.textContent = p.selected;
-      input.style.cssText = 'position:fixed!important;z-index:2147483001!important;max-width:calc(100vw - 24px);min-width:8ch;padding:4px 6px;background:var(--SmartThemeBlurTintColor,#222)!important;color:var(--SmartThemeBodyColor,#eee)!important';
-      input.append(editOrigin); doc.body.append(input);
+      input.style.cssText = 'position:fixed!important;z-index:2147483001!important;width:max-content;max-width:calc(100vw - 24px);min-height:2em;';
+      doc.body.append(input);
+      editOrigin.style.cssText = 'position:fixed!important;inset:0 auto auto 0;width:0;height:0;overflow:visible;pointer-events:none;';
+      doc.body.append(editOrigin);
+      inlineActions.classList.add('tsd-frame-edit-controls');
       inlineEdit = { p, input, frameSelection: true };
       const placeInput = () => {
         if (inlineEdit?.input !== input) return;
@@ -2277,6 +2289,7 @@ export function runSelectionHelper(environment) {
       doc.addEventListener('scroll', placeInput, positionOptions);
       p.owner.addEventListener('scroll', placeInput, positionOptions);
       p.owner.defaultView.addEventListener('scroll', placeInput, { passive: true, signal: inlineEdit.positionEvents.signal });
+      p.owner.defaultView.addEventListener('resize', placeInput, { passive: true, signal: inlineEdit.positionEvents.signal });
       inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
       input.focus({ preventScroll: true });
       const selection = host.getSelection(), caret = doc.createRange();
