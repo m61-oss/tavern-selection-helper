@@ -146,14 +146,12 @@ export function runSelectionHelper(environment) {
     }
     return text.slice(0, start) + text.slice(end);
   }
-  function locateFrameSelection(source, selected) {
-    if (typeof source !== 'string' || typeof selected !== 'string' || !selected) return null;
-    const start = source.indexOf(selected);
-    if (start < 0 || source.indexOf(selected, start + 1) >= 0) return null;
-    const end = start + selected.length;
-    const splitsSurrogate = n => n > 0 && n < source.length &&
-      /[\uD800-\uDBFF]/.test(source[n - 1]) && /[\uDC00-\uDFFF]/.test(source[n]);
-    return splitsSurrogate(start) || splitsSurrogate(end) ? null : { start, end };
+  function locateFrameSelection(source, shown, from, to) {
+    if (typeof source !== 'string' || typeof shown !== 'string') return null;
+    const splitsSurrogate = (text, n) => n > 0 && n < text.length &&
+      /[\uD800-\uDBFF]/.test(text[n - 1]) && /[\uDC00-\uDFFF]/.test(text[n]);
+    if (splitsSurrogate(shown, from) || splitsSurrogate(shown, to)) return null;
+    return locateContext(source, shown, from, to);
   }
   function sameSnapshot(a, b) {
     return !!a && !!b && !a.editing && !b.editing && ['chat', 'character', 'group', 'id', 'swipe', 'text', 'token'].every(k => a[k] === b[k]);
@@ -164,8 +162,13 @@ export function runSelectionHelper(environment) {
       y: Math.max(viewport.top + 8, Math.min(y, viewport.top + viewport.height - height - 8)),
     };
   }
+  function toolbarObstacleEligible(item) {
+    return !!item?.interactive && !item.embedded && /^(fixed|absolute|sticky)$/.test(item.position) &&
+      item.visibility !== 'hidden' && Number(item.opacity) !== 0 && item.width > 0 && item.height > 0 &&
+      item.width * item.height < item.viewportWidth * item.viewportHeight * .25;
+  }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { canMap, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap };
+    module.exports = { canMap, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, toolbarObstacleEligible };
     return;
   }
   const host = window.parent;
@@ -187,7 +190,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0-dev.11', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.0-dev.12', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -831,6 +834,11 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["1.3.0-dev.12", [
+      "iframe 选区复用普通文本的上下文扩展定位，重复短句可按附近文字消歧。",
+      "iframe 编辑复用手机键盘与滚动位置校正；清理选区时同步清除 iframe 内的选区。",
+      "悬浮栏避让仅考虑小型交互浮层，并限制移动范围，避免 iframe 和正文布局将工具栏推远。"
+    ]],
     ["1.3.0-dev.11", [
       "内嵌 HTML 的局部编辑改为在原文字位置进行，保留文字样式，随原文自然滚动，不再使用独立浮动输入框。",
       "确认和取消按钮统一使用选区工具栏样式，并限制在可见区域内；取消或保存时清理临时编辑内容。"
@@ -1271,7 +1279,12 @@ export function runSelectionHelper(environment) {
     };
     pos.geometry = geometry();
     const rememberTarget = () => {
-      if (inlineEdit) pos.target = inlineEdit.input.getBoundingClientRect().bottom - viewport().top;
+      if (inlineEdit) {
+        const rect = inlineEdit.frameSelection
+          ? hostRect(inlineEdit.input.getBoundingClientRect(), inlineEdit.p.owner)
+          : inlineEdit.input.getBoundingClientRect();
+        pos.target = rect.bottom - viewport().top;
+      }
     };
     const settle = () => {
       host.clearTimeout(pos.settleTimer);
@@ -1313,7 +1326,9 @@ export function runSelectionHelper(environment) {
           bottom = pos.row.getBoundingClientRect().top + pos.inRow;
         } else {
           if (!inlineEdit) return;
-          const inputRect = inlineEdit.input.getBoundingClientRect();
+          const inputRect = inlineEdit.frameSelection
+            ? hostRect(inlineEdit.input.getBoundingClientRect(), inlineEdit.p.owner)
+            : inlineEdit.input.getBoundingClientRect();
           bottom = inputRect.bottom;
           const limit = Math.max(16, edge - v.top - inlineActions.getBoundingClientRect().height - 16);
           const chatTop = chat === doc.scrollingElement ? v.top : chat.getBoundingClientRect().top;
@@ -1539,7 +1554,7 @@ export function runSelectionHelper(environment) {
       const from = boundary(range.startContainer, range.startOffset), to = boundary(range.endContainer, range.endOffset);
       const located = locateContext(text, shown, from, to, previewOnly);
       if (!located) mappingReason = '选区与原文不一致，或附近文字不足以确定唯一位置';
-      return located;
+      return located ? { ...located, shown, from, to } : null;
     } catch (e) { mappingReason = e.message; return null; }
   }
   function locateStructured(area, range, text) {
@@ -1933,9 +1948,13 @@ export function runSelectionHelper(environment) {
     const snap = snapshot(id); if (!snap) return null;
     if (current.frameSelection) {
       const selected = range.toString();
-      const located = locateFrameSelection(snap.text, selected);
+      const mapped = locateRenderedContext(current.frameArea, range, snap.text);
+      const from = mapped?.from, to = mapped?.to;
+      const shown = mapped?.shown;
+      const located = Number.isInteger(from) && Number.isInteger(to)
+        ? locateFrameSelection(snap.text, shown, from, to) : null;
       return { ...snap, start: located?.start, end: located?.end, mapped: !!located, area,
-        selected, range: range.cloneRange(), frameSelection: true, owner: current.owner, frameArea: current.frameArea,
+        selected, frameFrom: from, frameTo: to, frameShown: shown, range: range.cloneRange(), frameSelection: true, owner: current.owner, frameArea: current.frameArea,
         messageFrame: current.messageFrame };
     }
     const view = rawViews.get(id);
@@ -1949,10 +1968,18 @@ export function runSelectionHelper(environment) {
     const located = locateSource(area, range, snap.text);
     return { ...snap, start: located?.start ?? start, end: located?.end ?? end, mapped: !!located, area, selected: range.toString(), range: range.cloneRange() };
   }
-  function clearSelection() { endpointMemory = null; host.getSelection()?.removeAllRanges(); picked = null; }
+  function clearSelection() {
+    endpointMemory = null;
+    host.getSelection()?.removeAllRanges();
+    for (const owner of frameDocuments.keys()) owner.getSelection()?.removeAllRanges();
+    selectionDocument = doc; picked = null;
+  }
   function locateCaptured(p) {
     if (p.frameSelection) {
-      return p.range.toString() === p.selected ? locateFrameSelection(p.text, p.selected) : null;
+      if (p.range.toString() !== p.selected) return null;
+      const current = locateRenderedContext(p.frameArea, p.range, p.text);
+      return current && current.from === p.frameFrom && current.to === p.frameTo && current.shown === p.frameShown
+        ? locateFrameSelection(p.text, current.shown, p.frameFrom, p.frameTo) : null;
     }
     return locateSource(p.area, p.range, p.text);
   }
@@ -2123,6 +2150,7 @@ export function runSelectionHelper(environment) {
   function placeToolbar(preferred, v, element = toolbar, selectedRects = []) {
     const bounds = element.getBoundingClientRect(), width = bounds.width, height = bounds.height;
     const origin = clampPoint(preferred.x, preferred.y, width, height, v);
+    const searchRadius = Math.max(width, height) * 2;
     const obstacles = new Map(), seen = new Set(), queue = [origin];
     selectedRects.forEach((rect, index) => obstacles.set(index, rect));
     const overlap = (p, r) => Math.max(0, Math.min(p.x + width + 6, r.right) - Math.max(p.x - 6, r.left)) *
@@ -2141,11 +2169,15 @@ export function runSelectionHelper(environment) {
           for (let el = hit; el && el !== doc.body && el !== doc.documentElement; el = el.parentElement) {
             // The selected message's layout ancestors are not floating controls.
             if (picked?.area && el.contains(picked.area)) continue;
+            if (el.matches('iframe,object,embed,video,audio,canvas') || el.closest('iframe,object,embed,video,audio,canvas')) break;
             const css = host.getComputedStyle(el);
             if (!/^(fixed|absolute|sticky)$/.test(css.position)) continue;
             const r = el.getBoundingClientRect();
-            if (css.visibility !== 'hidden' && Number(css.opacity) !== 0 && r.width && r.height &&
-                r.width * r.height < v.width * v.height * .8) obstacles.set(el, r);
+            const interactive = el.matches('[role="toolbar"],[role="menu"],[role="dialog"],[role="listbox"],[aria-modal="true"],button,[class*="toolbar" i],[class*="popover" i],[class*="quick-reply" i]') ||
+              !!el.querySelector('button,[role="button"],[role="menuitem"]');
+            const embedded = el.matches('iframe,object,embed,video,audio,canvas') || !!el.closest('iframe,object,embed,video,audio,canvas');
+            if (toolbarObstacleEligible({ interactive, embedded, position: css.position, visibility: css.visibility,
+              opacity: css.opacity, width: r.width, height: r.height, viewportWidth: v.width, viewportHeight: v.height })) obstacles.set(el, r);
             break;
           }
         }
@@ -2159,7 +2191,8 @@ export function runSelectionHelper(environment) {
         for (const p of [{ x: point.x, y: r.top - height - 8 }, { x: point.x, y: r.bottom + 8 },
           { x: r.left - width - 8, y: point.y }, { x: r.right + 8, y: point.y }]) {
           const candidate = clampPoint(p.x, p.y, width, height, v);
-          if (!seen.has(`${candidate.x},${candidate.y}`)) queue.push(candidate);
+          if (Math.hypot(candidate.x - origin.x, candidate.y - origin.y) <= searchRadius &&
+              !seen.has(`${candidate.x},${candidate.y}`)) queue.push(candidate);
         }
       }
     }
@@ -2224,7 +2257,7 @@ export function runSelectionHelper(environment) {
         if (!toolbar.hidden && rect) {
         const height = toolbar.getBoundingClientRect().height;
         const toolbarGap = selectionToolbarGap(config.iosSelectionAvoidance);
-        const y = rect.bottom + 22 + height + 8 + toolbarGap > v.top + v.height
+        const y = rect.bottom + 22 + height > v.top + v.height
           ? rect.top - height - 16 - toolbarGap : rect.bottom + 22 + toolbarGap;
         placeToolbar({ x: rect.right + 12, y }, v);
         }
@@ -2249,7 +2282,7 @@ export function runSelectionHelper(environment) {
     if (!edit) return;
     edit.positionEvents?.abort();
     if (editPosition) {
-      const rect = edit.input.getBoundingClientRect();
+      const rect = edit.frameSelection ? hostRect(edit.input.getBoundingClientRect(), edit.p.owner) : edit.input.getBoundingClientRect();
       editPosition.target = rect.bottom - viewport().top;
       editPosition.inRow = rect.bottom - editPosition.row.getBoundingClientRect().top;
       editPosition.closing = true;
@@ -2299,6 +2332,7 @@ export function runSelectionHelper(environment) {
       editOrigin.style.cssText = 'position:fixed!important;z-index:2147483002!important;inset:0 auto auto 0;width:0;height:0;overflow:visible;pointer-events:none;';
       doc.body.append(editOrigin);
       inlineEdit = { p, input, restore, editorStyle, frameSelection: true };
+      beginEditPosition(p);
       const placeInput = () => {
         if (inlineEdit?.input !== input) return;
         layoutOverlays();
@@ -2306,6 +2340,10 @@ export function runSelectionHelper(environment) {
       inlineEdit.placeInput = placeInput;
       inlineEdit.positionEvents = new host.AbortController();
       const positionOptions = { passive: true, capture: true, signal: inlineEdit.positionEvents.signal };
+      doc.addEventListener('scroll', editViewportChanged, { ...positionOptions, capture: true });
+      host.visualViewport?.addEventListener('scroll', editViewportChanged, positionOptions);
+      host.visualViewport?.addEventListener('resize', editViewportChanged, positionOptions);
+      editPosition?.align();
       doc.addEventListener('scroll', placeInput, positionOptions);
       p.owner.addEventListener('scroll', placeInput, positionOptions);
       p.owner.defaultView.addEventListener('scroll', placeInput, { passive: true, signal: inlineEdit.positionEvents.signal });
@@ -2496,7 +2534,7 @@ export function runSelectionHelper(environment) {
   });
   listen(doc, 'scroll', () => { if (!inlineEdit) { endpointScrollAt = Date.now(); schedule(); } }, { capture: true, passive: true });
   const editViewportChanged = () => {
-    if (inlineEdit?.frameSelection) inlineEdit.placeInput?.();
+    if (inlineEdit?.frameSelection) { inlineEdit.placeInput?.(); editPosition?.changed(); }
     else if (editPosition) editPosition.changed();
     else schedule();
   };

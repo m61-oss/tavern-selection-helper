@@ -39,14 +39,14 @@ test('context alignment keeps duplicates distinct and refuses uncertain ranges',
   assert.equal(core.locateContext('abc','axc',1,2),null);
   assert.deepEqual(core.locateContext('a'.repeat(2000)+'b','a'.repeat(2000),0,1),{start:0,end:1});
 });
-test('iframe mapping accepts only one exact occurrence and rejects split surrogate pairs', () => {
+test('iframe mapping expands duplicate text using the selected context', () => {
   assert.equal(typeof core.locateFrameSelection, 'function');
-  const source = '<content>前文</content><panel><b>我笑了。</b></panel><tail>后文</tail>';
+  const source = '<content>前文</content><panel><b>我笑了。</b></panel><tail>后文</tail><other>别处我笑了。</other>';
   const start = source.indexOf('我笑');
-  assert.deepEqual(core.locateFrameSelection(source, '我笑'), { start, end: start + 2 });
-  assert.equal(core.locateFrameSelection('我笑了。我笑了。', '我笑'), null);
-  assert.equal(core.locateFrameSelection(source, '我哭'), null);
-  assert.equal(core.locateFrameSelection('😀', '\uD83D'), null);
+  assert.deepEqual(core.locateFrameSelection(source, '前文我笑了。后文', 2, 4), { start, end: start + 2 });
+  assert.equal(core.locateFrameSelection('我笑了。我笑了。', '我笑了。', 0, 2), null);
+  assert.equal(core.locateFrameSelection(source, '前文我哭了。后文', 2, 4), null);
+  assert.equal(core.locateFrameSelection('😀', '😀', 0, 1), null);
 });
 test('long whole body maps at the selected occurrence inside simple outer tags', () => {
   const body = '我笑了。'.repeat(650);
@@ -109,4 +109,13 @@ test('selection toolbar avoidance gap is controlled only by its setting', () => 
   assert.equal(typeof core.selectionToolbarGap, 'function');
   assert.equal(core.selectionToolbarGap(false), 0);
   assert.equal(core.selectionToolbarGap(true), 44);
+});
+test('toolbar avoidance recognizes small interactive floating controls only', () => {
+  assert.equal(typeof core.toolbarObstacleEligible, 'function');
+  const base = { interactive: true, embedded: false, position: 'fixed', visibility: 'visible', opacity: '1', width: 220, height: 55, viewportWidth: 1200, viewportHeight: 800 };
+  assert.equal(core.toolbarObstacleEligible(base), true);
+  assert.equal(core.toolbarObstacleEligible({ ...base, embedded: true }), false);
+  assert.equal(core.toolbarObstacleEligible({ ...base, interactive: false }), false);
+  assert.equal(core.toolbarObstacleEligible({ ...base, position: 'static' }), false);
+  assert.equal(core.toolbarObstacleEligible({ ...base, width: 900, height: 300 }), false);
 });

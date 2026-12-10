@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
       await page.goto(`http://127.0.0.1:${server.address().port}/`);
       await page.evaluate((nativeOnly) => {
         const original = SillyTavern.getContext;
-        const settings = { m61SelectionHelper: { deleteEnabled: true, replaceEnabled: true,
+        const settings = { m61SelectionHelper: { deleteEnabled: true, deleteConfirm: false, replaceEnabled: true,
           editEnabled: true, persistentEye: false,
           groups: [{ id: 'm61-default', name: '保留分组', phrases: [{ id: 'p', text: '保留短语' }] }] } };
         window.persistedSettings = settings;
@@ -149,6 +149,7 @@ const server = http.createServer((req, res) => {
       await page.locator('#tsd-inline-cancel').click();
       assert.equal(await page.locator('iframe').evaluate(frame => frame.contentDocument.querySelectorAll('.tsd-inline-input').length), 0, 'cancel removes the editor from the iframe');
       assert.equal(await page.locator('iframe').evaluate(frame => frame.contentDocument.body.textContent), '这是一段 加粗文字，以及原始标签', 'cancel restores original iframe text');
+      assert.equal(await page.locator('iframe').evaluate(frame => frame.contentWindow.getSelection().isCollapsed), true, 'cancel clears iframe selection');
       assert.equal(await page.locator('.tsd-inline-input').count(), 0, 'cancel removes the iframe edit input');
       assert.equal(await page.locator('#tsd-edit-origin').count(), 0, 'cancel removes the iframe edit anchor');
       assert.equal(await page.locator('#tsd-inline-actions').count(), 0, 'cancel removes iframe edit actions');
@@ -252,7 +253,7 @@ const server = http.createServer((req, res) => {
       await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
       await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
       await page.locator('#tsd-delete').click();
-      await page.locator('#tsd-accept').click();
+      if (await page.locator('#tsd-accept').isVisible()) await page.locator('#tsd-accept').click();
       await page.waitForFunction(() => messages[2].mes === ' beta gamma');
       assert.equal(await page.evaluate(() => fixtureChatMetadata.tainted), true, 'message edits must mark the chat before saving');
       assert.equal(await page.locator('.mes[mesid="2"] .mes_text').textContent(), ' beta gamma');
