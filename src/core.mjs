@@ -190,7 +190,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.0-dev.12', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.0-dev.13', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -834,6 +834,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["1.3.0-dev.13", [
+      "设置面板背景跟随酒馆主题颜色并强制不透明，避免被美化样式覆盖后透出聊天内容。"
+    ]],
     ["1.3.0-dev.12", [
       "iframe 选区复用普通文本的上下文扩展定位，重复短句可按附近文字消歧。",
       "iframe 编辑复用手机键盘与滚动位置校正；清理选区时同步清除 iframe 内的选区。",
@@ -1090,6 +1093,11 @@ export function runSelectionHelper(environment) {
     maskAppearance.open = false;
     panelMode = mode; editorState = null; panel.hidden = false; toolbar.hidden = floating.hidden = true;
     panel.classList.toggle('tsd-picker', mode === 'replace');
+    if (mode === 'settings') {
+      panelDialog.style.setProperty('background-color', 'rgb(from var(--SmartThemeBlurTintColor, #252525) r g b / 1)', 'important');
+    } else {
+      panelDialog.style.removeProperty('background-color');
+    }
     panelDialog.setAttribute('aria-modal', String(mode === 'settings'));
     renderPanel();
     if (mode === 'settings') panelClose.focus({ preventScroll: true });
@@ -1097,7 +1105,9 @@ export function runSelectionHelper(environment) {
   }
   function closePanel() {
     if (busy) return;
-    panel.hidden = true; panelMode = null; editorState = null; pending = null; schedule();
+    panel.hidden = true; panelMode = null; editorState = null; pending = null;
+    panelDialog.style.removeProperty('background-color');
+    schedule();
   }
   function openEditor(kind, item = null) {
     editorState = { kind, id: item?.id, group: activeGroup };

@@ -222,10 +222,32 @@ const server = http.createServer((req, res) => {
         });
         await page.waitForFunction(() => !!document.querySelector('#qr--bar > #m61-selection-helper-qr > #m61-selection-helper-settings'));
       }
+      await page.evaluate(() => {
+        const theme = document.createElement('style');
+        theme.textContent = '#tsd-panel-dialog { background: transparent !important; }';
+        document.head.append(theme);
+      });
       if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
       else await page.evaluate(() => openSettings());
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留分组'));
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留短语'));
+      const dialogColor = await page.locator('#tsd-panel-dialog').evaluate(el => {
+        const color = getComputedStyle(el).backgroundColor;
+        const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+        ctx.fillStyle = color;
+        const probe = document.createElement('div');
+        probe.style.backgroundColor = ctx.fillStyle;
+        document.body.append(probe);
+        const normalized = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        const match = normalized.match(/rgba?\(([^)]+)\)/);
+        if (match) return match[1].split(',').map(value => Number(value.trim()));
+        const srgb = normalized.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?:\s*\/\s*([\d.]+))?\)/);
+        return srgb ? [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, Number(srgb[4] ?? 1)] : normalized;
+      });
+      assert.equal(dialogColor.length, 4, 'settings dialog color has an alpha channel');
+      assert.ok(dialogColor.slice(0, 3).every(value => Math.abs(value - 36) < .01), 'settings dialog keeps the Tavern theme RGB');
+      assert.equal(dialogColor[3], 1, 'settings dialog stays opaque despite a beauty override');
       if (expected === 'extension') {
         await page.locator('#tsd-panel-version').click();
         await page.waitForFunction(() => !document.getElementById('tsd-update-install').disabled);
