@@ -1448,7 +1448,24 @@ export function runSelectionHelper(environment) {
   }
   function blocked() {
     const c = context();
-    return generating || busy || !!(c.streamingProcessor && !c.streamingProcessor.isFinished);
+    return generationActive() || busy;
+  }
+  function latestButtonGroupVisible() {
+    const latest = doc.querySelector('#chat .last_mes');
+    if (!latest) return null;
+    const buttons = latest.querySelector('.mes_buttons');
+    if (!buttons) return null;
+    const style = host.getComputedStyle(buttons);
+    return !!buttons.getClientRects().length && style.display !== 'none' && style.visibility !== 'hidden';
+  }
+  function generationActive() {
+    if (doc.body?.dataset.generating === 'true') return true;
+    const c = context();
+    if (c.streamingProcessor && !c.streamingProcessor.isFinished) return true;
+    // The native last message buttons are hidden while SillyTavern is generating.
+    // Their return also reconciles a missed end event without weakening AFTER_COMMANDS.
+    if (generating && latestButtonGroupVisible() === true) generating = false;
+    return generating;
   }
   function snapshot(id) {
     const c = context(), token = c.chat[id];
@@ -2136,7 +2153,7 @@ export function runSelectionHelper(environment) {
     pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule();
   }
   function reset() { if (editPosition && (context().getCurrentChatId?.() ?? context().chatId) !== editPosition.contextId) releaseEditPosition(); removeMasks(); cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
-  let avoidanceTimer = 0;
+  let avoidanceTimer = 0, generationCheckTimer = 0;
   function placeToolbar(preferred, v, element = toolbar, selectedRects = []) {
     const bounds = element.getBoundingClientRect(), width = bounds.width, height = bounds.height;
     const origin = clampPoint(preferred.x, preferred.y, width, height, v);
@@ -2189,7 +2206,7 @@ export function runSelectionHelper(environment) {
     position(element, best);
   }
   function update() {
-    frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; if (disposed) return;
+    frame = 0; host.clearTimeout(avoidanceTimer); avoidanceTimer = 0; host.clearTimeout(generationCheckTimer); generationCheckTimer = 0; if (disposed) return;
     try {
       renderMaskLayers();
       if (inlineEdit) { layoutOverlays(); toolbar.hidden = floating.hidden = true; return; }
@@ -2213,9 +2230,14 @@ export function runSelectionHelper(environment) {
         floating.style.removeProperty('margin-inline'); floating.style.removeProperty('margin-block');
       }
       if (inlineEdit || pending || !panel.hidden || !notice.hidden) layoutOverlays();
-      if (inlineEdit || generating || busy || pending || !panel.hidden) {
-        hiddenReason = generating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true;
+      const isGenerating = generationActive();
+      const nativeButtons = latestButtonGroupVisible();
+      const waitingForNativeButtons = nativeButtons === null;
+      const nativeButtonsHidden = nativeButtons === false;
+      if (inlineEdit || isGenerating || nativeButtonsHidden || waitingForNativeButtons || busy || pending || !panel.hidden) {
+        hiddenReason = isGenerating ? '生成锁定' : busy ? '提交中' : '面板打开'; toolbar.hidden = floating.hidden = true;
         if (panelMode === 'replace' && !busy) avoidanceTimer = host.setTimeout(schedule, 350);
+        if ((isGenerating || nativeButtonsHidden || waitingForNativeButtons) && !disposed) generationCheckTimer = host.setTimeout(schedule, 250);
         return;
       }
       const maskSelection = readMaskSelection();
@@ -2558,7 +2580,7 @@ export function runSelectionHelper(environment) {
     for (const release of frameDocuments.values()) release(); frameDocuments.clear();
     releaseEditPosition(); cancelInlineEdit(); editOrigin.remove();
     disposed = true; restoreRaw(); off.forEach(fn => { try { fn(); } catch {} }); nodes.forEach(el => el.remove());
-    host.cancelAnimationFrame(frame); host.clearTimeout(noticeTimer); host.clearTimeout(avoidanceTimer);
+    host.cancelAnimationFrame(frame); host.clearTimeout(noticeTimer); host.clearTimeout(avoidanceTimer); host.clearTimeout(generationCheckTimer);
   }
   cleanup.repair = function (resume = false) {
     if (disposed || !doc.body) return;

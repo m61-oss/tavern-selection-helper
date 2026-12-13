@@ -84,6 +84,16 @@ const server = http.createServer((req, res) => {
       await page.waitForFunction(() => window.__tavernSelectionDeleteV1?.status.phase === 'mounted');
       assert.equal(await page.evaluate(() => __tavernSelectionDeleteV1.kind), expected);
       assert.equal(await page.locator('#tsd-toolbar').count(), 1);
+      await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
+      await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
+      await page.evaluate(() => { document.body.dataset.generating = 'true'; });
+      await page.waitForFunction(() => document.querySelector('#tsd-toolbar').hidden);
+      await page.evaluate(() => { delete document.body.dataset.generating; });
+      await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
+      await page.evaluate(() => { window.emit('afterCommands'); document.body.dataset.generating = 'true'; });
+      await page.waitForFunction(() => document.querySelector('#tsd-toolbar').hidden);
+      await page.evaluate(() => { delete document.body.dataset.generating; });
+      await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
       await page.evaluate(() => window.emit('start', 'normal', {}, false));
       await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
       await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
