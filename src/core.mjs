@@ -190,7 +190,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -834,6 +834,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.3.4", [
+      "工具栏会跟随酒馆最新楼层的原生按钮组，在生成期间隐藏，并在生成结束后恢复。"
+    ]],
     ["v1.3.3", [
       "新增 iframe 内文本选区操作，支持删除、替换、原文查看和原位编辑。",
       "收窄悬浮栏避让范围，减少工具栏被推离选区的情况。",
