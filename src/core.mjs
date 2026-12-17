@@ -190,7 +190,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.5', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.6', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -835,6 +835,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.3.6", [
+      "修复原位编辑时使用左右方向键会触发酒馆翻页的问题。"
+    ]],
     ["v1.3.5", [
       "选区只显示打码按钮时，可复制 iframe 诊断信息，协助定位消息楼层追溯失败的位置。"
     ]],
@@ -1582,6 +1585,9 @@ export function runSelectionHelper(environment) {
       }
     } catch { return null; }
     return null;
+  }
+  function stopHorizontalNavigation(event) {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.stopPropagation();
   }
   let mappingReason = '';
   function locateSource(area, range, text) {
@@ -2457,7 +2463,10 @@ export function runSelectionHelper(environment) {
       p.owner.defaultView.addEventListener('scroll', placeInput, { passive: true, signal: inlineEdit.positionEvents.signal });
       p.owner.defaultView.addEventListener('resize', placeInput, { passive: true, signal: inlineEdit.positionEvents.signal });
       input.addEventListener('input', placeInput, { signal: inlineEdit.positionEvents.signal });
-      input.addEventListener('keydown', e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); cancelInlineEdit(); } }, { signal: inlineEdit.positionEvents.signal });
+      input.addEventListener('keydown', e => {
+        stopHorizontalNavigation(e);
+        if (e.key === 'Escape' && !busy) { e.preventDefault(); cancelInlineEdit(); }
+      }, { signal: inlineEdit.positionEvents.signal });
       inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
       input.focus({ preventScroll: true });
       const selection = p.owner.getSelection(), caret = p.owner.createRange();
@@ -2486,6 +2495,7 @@ export function runSelectionHelper(environment) {
     const wrap = doc.createElement('span'); wrap.style.position = 'relative';
     wrap.append(input, editOrigin); range.insertNode(wrap);
     inlineEdit = { p, container, original, input };
+    input.addEventListener('keydown', stopHorizontalNavigation);
     inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
     editPosition?.align();
     input.focus({ preventScroll: true });
