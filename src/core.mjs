@@ -190,7 +190,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.6', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.3.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -428,6 +428,7 @@ export function runSelectionHelper(environment) {
     .captured-balls-container > #tsd-float{width:var(--tsd-captured-size,28px);height:var(--tsd-captured-size,28px)}
     #tsd-delete{color:inherit}
     .tsd-raw{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal;user-select:text!important;-webkit-user-select:text!important;font:inherit;line-height:inherit;min-height:1.5em}
+    #chat > .mes:not(.smallSysMes) .tsd-raw{grid-column:1 / -1!important;min-width:0}
     .tsd-source-hidden{display:none!important}
     #tsd-confirm{position:fixed;z-index:2147483100;background:#0009;display:flex;align-items:center;justify-content:center;padding:12px;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
     #tsd-dialog{box-sizing:border-box;display:flex;flex-direction:column;width:420px;max-width:100%;min-width:0;max-height:100%;min-height:0;overflow:auto;background:var(--SmartThemeBlurTintColor,#252525);border:1px solid var(--SmartThemeBorderColor,#777);border-radius:8px;padding:16px;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
@@ -835,6 +836,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.3.7", [
+      "修复部分美化下点击小眼睛查看原文时，原文区域被压成窄条的问题。"
+    ]],
     ["v1.3.6", [
       "修复原位编辑时使用左右方向键会触发酒馆翻页的问题。"
     ]],
