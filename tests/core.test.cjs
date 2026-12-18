@@ -96,6 +96,15 @@ test('keeps toolbar and floating eye within the visual viewport', () => {
   assert.deepEqual(core.clampPoint(999, -20, 44, 44, { left: 20, top: 30, width: 300, height: 500 }), { x: 268, y: 38 });
 });
 
+test('native button group visibility supports display contents themes', () => {
+  assert.equal(typeof core.nativeButtonGroupVisible, 'function');
+  assert.equal(core.nativeButtonGroupVisible(true, []), true);
+  assert.equal(core.nativeButtonGroupVisible(false, [false, true]), true);
+  assert.equal(core.nativeButtonGroupVisible(false, [false, false]), false);
+  assert.equal(core.nativeButtonGroupVisible(false, []), false);
+  assert.equal(core.nativeButtonGroupVisible(false, null), null);
+});
+
 test('selection toolbar avoidance gap is controlled only by its setting', () => {
   assert.equal(typeof core.selectionToolbarGap, 'function');
   assert.equal(core.selectionToolbarGap(false), 0);
