@@ -258,7 +258,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -681,9 +681,9 @@ export function runSelectionHelper(environment) {
     #tsd-history-management{display:grid;gap:8px;padding:8px 0;border-bottom:1px solid var(--tsd-line)}
     #tsd-history .tsd-history-setting{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
     #tsd-history .tsd-history-limit-controls{display:flex;align-items:center;gap:6px}
-    #tsd-history-management #tsd-history-limit{width:8ch;margin:0;padding:4px;min-height:32px;border:1px solid var(--tsd-border);border-radius:6px;font:inherit;font-size:16px;text-align:center;appearance:textfield;box-shadow:none!important;text-shadow:none!important}
+    #tsd-history .tsd-history-limit-controls > :is(input,button){height:28px;min-height:28px;margin:0;padding-block:0;line-height:normal}
+    #tsd-history-management #tsd-history-limit{width:60px;padding-inline:4px;border:1px solid var(--tsd-border);border-radius:6px;font-family:inherit;font-size:16px;text-align:center;appearance:textfield;box-shadow:none!important;text-shadow:none!important}
     #tsd-history-limit::-webkit-inner-spin-button,#tsd-history-limit::-webkit-outer-spin-button{appearance:none;margin:0}
-    #tsd-history-clear{justify-self:end}
     #tsd-history-count{padding:8px 0 6px;font-size:12px;opacity:.75;flex:none}
     #tsd-history-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:12px}
     #tsd-history .tsd-history-row{padding:8px 10px;border:1px solid var(--tsd-line);border-radius:8px;background:var(--tsd-veil)}
@@ -765,6 +765,8 @@ export function runSelectionHelper(environment) {
   const historyActions = make('div', 'tsd-history-actions', panelHeader); historyActions.hidden = true;
   const exportHistory = iconButton('tsd-history-export', '导出当前页', 'fa-download', historyActions);
   exportHistory.className = 'tsd-icon';
+  const clearHistory = iconButton('tsd-history-clear', '清空全部', 'fa-trash-can', historyActions);
+  clearHistory.className = 'tsd-icon';
   const historyManage = iconButton('tsd-history-manage', '修改记录设置', 'fa-gear', historyActions);
   historyManage.className = 'tsd-icon';
   historyManage.setAttribute('aria-controls', 'tsd-history-management');
@@ -875,8 +877,6 @@ export function runSelectionHelper(environment) {
   historyLimitInput.style.setProperty('-webkit-text-fill-color', 'var(--tsd-text)', 'important');
   const saveHistoryLimit = make('button', '', historyLimitControls);
   saveHistoryLimit.type = 'button'; saveHistoryLimit.textContent = '保存';
-  const clearHistory = make('button', 'tsd-history-clear', historyManagement);
-  clearHistory.type = 'button'; clearHistory.textContent = '清空全部';
   const historyCount = make('div', 'tsd-history-count', historyView);
   historyCount.setAttribute('role', 'status');
   const historyBody = make('div', 'tsd-history-body', historyView);
@@ -1104,6 +1104,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.2", [
+      "对齐修改记录的上限输入框和保存按钮，将清空全部移到标题栏。",
+    ]],
     ["v1.4.1", [
       "调整修改记录界面，与设置共用面板尺寸，窄屏工具按钮保持同一行。",
       "支持行内和上下对比，并改善保留上限输入框在酒馆美化下的可读性。",

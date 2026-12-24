@@ -222,16 +222,26 @@ const server = http.createServer((req, res) => {
         assert.equal(await history.locator('del').textContent(), 'alpha');
         const panel = page.locator('#tsd-panel-dialog');
         const manage = page.getByRole('button', { name: '修改记录设置' });
+        const clear = page.getByRole('button', { name: '清空全部', exact: true });
+        const limitInput = history.getByRole('spinbutton', { name: '保留上限' });
+        const saveLimit = history.getByRole('button', { name: '保存', exact: true });
         for (const [width, height] of [[320, 568], [1100, 700]]) {
           await page.setViewportSize({ width, height });
           await page.locator('#tsd-panel-back').click();
           const settingsBounds = await panel.boundingBox();
           await page.locator('#tsd-history-entry').click();
           assert.deepEqual(await panel.boundingBox(), settingsBounds);
-          assert.equal((await manage.boundingBox()).y, (await exportButton.boundingBox()).y);
+          const [exportBounds, clearBounds, manageBounds] = await Promise.all([exportButton.boundingBox(), clear.boundingBox(), manage.boundingBox()]);
+          assert.equal(clearBounds.y, exportBounds.y);
+          assert.equal(clearBounds.y, manageBounds.y);
+          assert.ok(exportBounds.x < clearBounds.x && clearBounds.x < manageBounds.x);
           assert.equal(await page.locator('#tsd-history-filters').evaluate(el => el.scrollWidth <= el.clientWidth), true);
           await manage.click();
           assert.deepEqual(await panel.boundingBox(), settingsBounds);
+          const [inputBounds, saveBounds] = await Promise.all([limitInput.boundingBox(), saveLimit.boundingBox()]);
+          assert.equal(inputBounds.y, saveBounds.y);
+          assert.equal(inputBounds.height, 28);
+          assert.equal(saveBounds.height, 28);
           await history.getByRole('button', { name: '上下', exact: true }).click();
           assert.equal(await history.locator('.tsd-history-side').count(), 2);
           await history.getByRole('button', { name: '行内', exact: true }).click();
@@ -241,7 +251,6 @@ const server = http.createServer((req, res) => {
         }
         const whiteInputTheme = await page.addStyleTag({ content: 'body input[type=number]{background:white!important;color:white!important;-webkit-text-fill-color:white!important}' });
         await manage.click();
-        const limitInput = history.getByRole('spinbutton', { name: '保留上限' });
         assert.equal(await limitInput.inputValue(), '500');
         assert.deepEqual(await limitInput.evaluate(el => {
           const style = getComputedStyle(el);
@@ -268,9 +277,18 @@ const server = http.createServer((req, res) => {
               await manage.click();
               await history.getByRole('button', { name: '上下', exact: true }).click();
             }
-            await panel.screenshot({ path: path.join(process.env.SELECTION_HISTORY_PREVIEW, `history-141-${name}.png`) });
+            await panel.screenshot({ path: path.join(process.env.SELECTION_HISTORY_PREVIEW, `history-142-${name}.png`) });
           }
         }
+        const cancelClear = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
+        await clear.click();
+        await cancelClear;
+        assert.ok(await history.locator('article').count());
+        const confirmClear = page.waitForEvent('dialog').then(dialog => dialog.accept());
+        await clear.click();
+        await confirmClear;
+        assert.equal(await history.locator('article').count(), 0);
+        assert.equal(await clear.isDisabled(), true);
       }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
