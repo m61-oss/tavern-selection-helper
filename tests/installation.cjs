@@ -236,12 +236,20 @@ const server = http.createServer((req, res) => {
           assert.equal(clearBounds.y, manageBounds.y);
           assert.ok(exportBounds.x < clearBounds.x && clearBounds.x < manageBounds.x);
           assert.equal(await page.locator('#tsd-history-filters').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+          assert.deepEqual(await history.getByRole('group', { name: '操作类型' }).getByRole('button').evaluateAll(buttons =>
+            buttons.map(button => [button.getBoundingClientRect().height, getComputedStyle(button).fontSize])),
+          Array(4).fill([28, '13px']));
           await manage.click();
           assert.deepEqual(await panel.boundingBox(), settingsBounds);
+          assert.deepEqual(await history.getByRole('group', { name: '对比视图' }).getByRole('button').evaluateAll(buttons =>
+            buttons.map(button => [button.getBoundingClientRect().height, getComputedStyle(button).fontSize])),
+          Array(2).fill([22, '12px']));
           const [inputBounds, saveBounds] = await Promise.all([limitInput.boundingBox(), saveLimit.boundingBox()]);
           assert.equal(inputBounds.y, saveBounds.y);
           assert.equal(inputBounds.height, 28);
           assert.equal(saveBounds.height, 28);
+          assert.equal(await limitInput.evaluate(el => getComputedStyle(el).fontSize), '13px');
+          assert.equal(await saveLimit.evaluate(el => getComputedStyle(el).fontSize), '12px');
           await history.getByRole('button', { name: '上下', exact: true }).click();
           assert.equal(await history.locator('.tsd-history-side').count(), 2);
           await history.getByRole('button', { name: '行内', exact: true }).click();
@@ -274,10 +282,11 @@ const server = http.createServer((req, res) => {
             await page.setViewportSize({ width, height });
             if (name === 'desktop') {
               await page.addStyleTag({ content: ':root{--SmartThemeBlurTintColor:#f7f6f2;--SmartThemeBodyColor:#2c2a29;--SmartThemeBorderColor:#d2d0cb}' });
-              await manage.click();
               await history.getByRole('button', { name: '上下', exact: true }).click();
+            } else {
+              await manage.click();
             }
-            await panel.screenshot({ path: path.join(process.env.SELECTION_HISTORY_PREVIEW, `history-142-${name}.png`) });
+            await panel.screenshot({ path: path.join(process.env.SELECTION_HISTORY_PREVIEW, `history-143-${name}.png`) });
           }
         }
         const cancelClear = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
