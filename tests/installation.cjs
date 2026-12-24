@@ -8,6 +8,8 @@ catch { playwright = require('C:/Program Files/WindowsApps/OpenAI.CodexPrimaryRu
 const { chromium } = playwright;
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'selection-helper.js'), 'utf8');
+const remoteSource = source.replace(/^(\/\* 选中文字助手 v)[\w.+-]+/, (_, prefix) => `${prefix}9.0.0`)
+  .replace(/(const releases = \[\s*\["v)[\w.+-]+/, (_, prefix) => `${prefix}9.0.0`);
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.html'), 'utf8');
 const server = http.createServer((req, res) => {
   if (process.env.QRA_REFERENCE && req.url.startsWith('/qr-reference/')) {
@@ -31,8 +33,8 @@ const server = http.createServer((req, res) => {
       const errors = [];
       page.on('pageerror', e => { errors.push(e.message); console.error(order, e.message); });
       await page.route('https://api.github.com/**', route => route.fulfill({ json: { sha: 'a'.repeat(40) } }));
-      await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: source }));
-      await page.route('https://raw.githubusercontent.com/**', route => route.fulfill({ body: source }));
+      await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({ body: remoteSource }));
+      await page.route('https://raw.githubusercontent.com/**', route => route.fulfill({ body: remoteSource }));
       await page.route('**/scripts/extensions.js', route => route.fulfill({ contentType: 'text/javascript', body: 'export const extensionTypes = { "third-party/fixture": "local" };' }));
       let updateRequests = 0;
       await page.route('**/api/extensions/version', route => {
@@ -170,9 +172,12 @@ const server = http.createServer((req, res) => {
       else await page.evaluate(() => openSettings());
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留分组'));
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留短语'));
+      await page.locator('#tsd-panel-version').click();
+      await page.waitForFunction(() => !document.getElementById('tsd-update-install').disabled);
+      assert.equal(await page.locator('#tsd-release-notes-list h4').first().textContent(), 'v9.0.0');
+      assert.equal(await page.locator('#tsd-release-notes-status').isVisible(), false);
+      assert.equal(updateRequests, 0);
       if (expected === 'extension') {
-        await page.locator('#tsd-panel-version').click();
-        await page.waitForFunction(() => !document.getElementById('tsd-update-install').disabled);
         await page.locator('#tsd-update-install').click();
         await page.waitForFunction(() => document.getElementById('tsd-update-status').textContent.includes('可以重试'));
         assert.equal(await page.locator('#tsd-update-install').isDisabled(), false);

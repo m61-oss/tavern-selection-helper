@@ -284,7 +284,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.7', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1143,28 +1143,31 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.8", [
+      "修复扩展版和酒馆助手脚本版无法在安装更新前预览新版公告的问题。"
+    ]],
     ["v1.4.7", [
       "修改记录的保留上限默认为 0。设为正数后开始记录，设回 0 后仍可查看和导出已有记录。",
-      "改善修改记录在段内换行和多句对白中的上下文截取。",
+      "改善修改记录在段内换行和多句对白中的上下文截取。"
     ]],
     ["v1.4.6", [
-      "修改记录默认保留最近100条，摘要显示当前筛选的条数和保留上限。",
+      "修改记录默认保留最近100条，摘要显示当前筛选的条数和保留上限。"
     ]],
     ["v1.4.5", [
-      "修改记录入口改用描边时钟，主标题简化为「选中文字助手」。",
+      "修改记录入口改用描边时钟，主标题简化为「选中文字助手」。"
     ]],
     ["v1.4.4", [
-      "调整快捷语管理布局和启用开关样式，将修改记录入口移到标题栏。",
+      "调整快捷语管理布局和启用开关样式，将修改记录入口移到标题栏。"
     ]],
     ["v1.4.3", [
-      "缩小修改记录的筛选、对比视图控件和保留上限数字。",
+      "缩小修改记录的筛选、对比视图控件和保留上限数字。"
     ]],
     ["v1.4.2", [
-      "对齐修改记录的上限输入框和保存按钮，将清空全部移到标题栏。",
+      "对齐修改记录的上限输入框和保存按钮，将清空全部移到标题栏。"
     ]],
     ["v1.4.1", [
       "调整修改记录界面，与设置共用面板尺寸，窄屏工具按钮保持同一行。",
-      "支持行内和上下对比，并改善保留上限输入框在酒馆美化下的可读性。",
+      "支持行内和上下对比，并改善保留上限输入框在酒馆美化下的可读性。"
     ]],
     ["v1.4.0", [
       "新增修改记录，可对照并高亮编辑、删除和替换前后的文本，按操作类型筛选并导出当前页 JSON。",

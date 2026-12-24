@@ -4,6 +4,10 @@ process.chdir(path.join(__dirname, '..'));
 const core = fs.readFileSync('src/core.mjs', 'utf8');
 const version = core.match(/version: '([\w.+-]+)'/)?.[1];
 if (!version) throw new Error('Missing runtime version');
+const notes = core.match(/\/\* RELEASE_NOTES_START \*\/\s*const releases = (\[[\s\S]*?\]);\s*\/\* RELEASE_NOTES_END \*\//)?.[1];
+if (!notes) throw new Error('Missing release notes block');
+try { JSON.parse(notes); }
+catch (error) { throw new Error('Release notes must be valid JSON for update previews', { cause: error }); }
 if (!core.startsWith('export function runSelectionHelper(')) throw new Error('Unexpected core module');
 const entry = fs.readFileSync('src/script-entry.mjs', 'utf8');
 const importLine = "import { runSelectionHelper } from './core.mjs';";
