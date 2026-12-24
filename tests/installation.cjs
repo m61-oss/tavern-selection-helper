@@ -209,16 +209,46 @@ const server = http.createServer((req, res) => {
         const history = page.locator('#tsd-history');
         assert.equal(await history.locator('del').textContent(), 'alpha');
         await history.getByRole('button', { name: '编辑', exact: true }).click();
-        assert.equal(await history.getByRole('button', { name: '导出当前页' }).isDisabled(), true);
+        const exportButton = page.getByRole('button', { name: '导出当前页' });
+        assert.equal(await exportButton.isDisabled(), true);
         await history.getByRole('button', { name: '删除', exact: true }).click();
         const [download] = await Promise.all([
           page.waitForEvent('download'),
-          history.getByRole('button', { name: '导出当前页' }).click(),
+          exportButton.click(),
         ]);
         assert.deepEqual(JSON.parse(fs.readFileSync(await download.path(), 'utf8')), [
           { before: 'alpha beta gamma', after: ' beta gamma' },
         ]);
         assert.equal(await history.locator('del').textContent(), 'alpha');
+        const panel = page.locator('#tsd-panel-dialog');
+        const manage = page.getByRole('button', { name: '修改记录设置' });
+        for (const [width, height] of [[320, 568], [1100, 700]]) {
+          await page.setViewportSize({ width, height });
+          await page.locator('#tsd-panel-back').click();
+          const settingsBounds = await panel.boundingBox();
+          await page.locator('#tsd-history-entry').click();
+          assert.deepEqual(await panel.boundingBox(), settingsBounds);
+          assert.equal((await manage.boundingBox()).y, (await exportButton.boundingBox()).y);
+          assert.equal(await page.locator('#tsd-history-filters').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+          await manage.click();
+          assert.deepEqual(await panel.boundingBox(), settingsBounds);
+          await history.getByRole('button', { name: '上下', exact: true }).click();
+          assert.equal(await history.locator('.tsd-history-side').count(), 2);
+          await history.getByRole('button', { name: '行内', exact: true }).click();
+          assert.equal(await history.locator('.tsd-history-side').count(), 0);
+          await manage.click();
+          assert.deepEqual(await panel.boundingBox(), settingsBounds);
+        }
+        const whiteInputTheme = await page.addStyleTag({ content: 'body input[type=number]{background:white!important;color:white!important;-webkit-text-fill-color:white!important}' });
+        await manage.click();
+        const limitInput = history.getByRole('spinbutton', { name: '保留上限' });
+        assert.equal(await limitInput.inputValue(), '500');
+        assert.deepEqual(await limitInput.evaluate(el => {
+          const style = getComputedStyle(el);
+          return [style.backgroundColor === 'rgb(255, 255, 255)', style.webkitTextFillColor];
+        }), [false, 'rgb(232, 232, 232)']);
+        await whiteInputTheme.evaluate(el => el.remove());
+        await manage.click();
         if (process.env.SELECTION_HISTORY_PREVIEW && order === 'script') {
           await page.evaluate(() => {
             const key = 'm61-selection-helper:history';
@@ -231,11 +261,14 @@ const server = http.createServer((req, res) => {
           });
           await page.locator('#tsd-panel-back').click();
           await page.locator('#tsd-history-entry').click();
-          for (const [width, height, name] of [[390, 800, 'mobile'], [1100, 700, 'desktop']]) {
+          for (const [width, height, name] of [[320, 568, 'mobile'], [1100, 700, 'desktop']]) {
             await page.setViewportSize({ width, height });
-            const columns = await history.locator('article').first().evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
-            assert.equal(columns, name === 'mobile' ? 1 : 2);
-            await page.locator('#tsd-panel-dialog').screenshot({ path: path.join(process.env.SELECTION_HISTORY_PREVIEW, `history-${name}.png`) });
+            if (name === 'desktop') {
+              await page.addStyleTag({ content: ':root{--SmartThemeBlurTintColor:#f7f6f2;--SmartThemeBodyColor:#2c2a29;--SmartThemeBorderColor:#d2d0cb}' });
+              await manage.click();
+              await history.getByRole('button', { name: '上下', exact: true }).click();
+            }
+            await panel.screenshot({ path: path.join(process.env.SELECTION_HISTORY_PREVIEW, `history-141-${name}.png`) });
           }
         }
       }
