@@ -202,6 +202,43 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.evaluate(() => saves), 1);
       assert.equal(await page.evaluate(() => fixtureChatMetadata.tainted), true, 'message edits must mark the chat before saving');
       assert.equal(await page.locator('.mes[mesid="2"] .mes_text').textContent(), ' beta gamma');
+      if (order === 'script' || order === 'extension') {
+        if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
+        else await page.evaluate(() => openSettings());
+        await page.locator('#tsd-settings-content #tsd-history-entry').click();
+        const history = page.locator('#tsd-history');
+        assert.equal(await history.locator('del').textContent(), 'alpha');
+        await history.getByRole('button', { name: '编辑', exact: true }).click();
+        assert.equal(await history.getByRole('button', { name: '导出当前页' }).isDisabled(), true);
+        await history.getByRole('button', { name: '删除', exact: true }).click();
+        const [download] = await Promise.all([
+          page.waitForEvent('download'),
+          history.getByRole('button', { name: '导出当前页' }).click(),
+        ]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(await download.path(), 'utf8')), [
+          { before: 'alpha beta gamma', after: ' beta gamma' },
+        ]);
+        assert.equal(await history.locator('del').textContent(), 'alpha');
+        if (process.env.SELECTION_HISTORY_PREVIEW && order === 'script') {
+          await page.evaluate(() => {
+            const key = 'm61-selection-helper:history';
+            const state = JSON.parse(localStorage.getItem(key));
+            state.records.push(
+              { kind: 'edit', before: '他沉默了很久，最后还是点了点头。', after: '他沉默了很久，最后还是轻轻颔首。' },
+              { kind: 'replace', before: '风停了。海面渐渐平静。', after: '风停了，海面渐渐平静。' },
+            );
+            localStorage.setItem(key, JSON.stringify(state));
+          });
+          await page.locator('#tsd-panel-back').click();
+          await page.locator('#tsd-history-entry').click();
+          for (const [width, height, name] of [[390, 800, 'mobile'], [1100, 700, 'desktop']]) {
+            await page.setViewportSize({ width, height });
+            const columns = await history.locator('article').first().evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+            assert.equal(columns, name === 'mobile' ? 1 : 2);
+            await page.locator('#tsd-panel-dialog').screenshot({ path: path.join(process.env.SELECTION_HISTORY_PREVIEW, `history-${name}.png`) });
+          }
+        }
+      }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
       assert.equal(await page.locator('#tsd-toolbar').count(), 0);

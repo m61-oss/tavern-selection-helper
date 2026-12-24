@@ -172,8 +172,71 @@ export function runSelectionHelper(environment) {
       item.visibility !== 'hidden' && Number(item.opacity) !== 0 && item.width > 0 && item.height > 0 &&
       item.width * item.height < item.viewportWidth * item.viewportHeight * .25;
   }
+  function historyBounds(text, start, end) {
+    let left = 0, right = text.length;
+    const tokens = /<!--[\s\S]*?-->|<\/?[a-z][\w:-]*(?:"[^"]*"|'[^']*'|[^'"<>])*>|\r\n|[\r\n]|[。！？!?…]+[”’」』）)】\]》"']*|\.+[”’」』）)】\]》"']*/gi;
+    for (const match of text.matchAll(tokens)) {
+      const token = match[0], from = match.index, to = from + token.length;
+      let before = to, after = to;
+      if (/^[<\r\n]/.test(token)) {
+        if (/^<\/?(?:a|b|strong|em|i|u|s|span|small|mark|font|sup|sub|code)\b/i.test(token)) continue;
+        after = from;
+      } else {
+        if (token === '.' && /[a-z0-9]/i.test(text[from - 1] || '') && /[a-z0-9]/i.test(text[to] || '')) continue;
+        if (/^[。！？!?…]+[”’」』）)】\]》"']/.test(token) &&
+            /^(?:[，、；：]|[^。！？!?\r\n<>]{0,10}(?:说|问|答|道|喊|想|笑|嘀咕|反问)[。！？!?，：])/.test(text.slice(to, to + 16))) continue;
+      }
+      if (before <= start) left = before;
+      else if (after >= end) { right = after; break; }
+    }
+    if (start === end && left === start) right = start;
+    return [left, right];
+  }
+  function historyPair(text, start, end, value) {
+    const next = text.slice(0, start) + value + text.slice(end);
+    const [oldLeft, oldRight] = historyBounds(text, start, end);
+    const [newLeft, newRight] = historyBounds(next, start, start + value.length);
+    const delta = value.length - (end - start);
+    const left = Math.min(oldLeft, newLeft), right = Math.max(oldRight, newRight - delta);
+    return { before: text.slice(left, right), after: next.slice(left, right + delta) };
+  }
+  function historyDiff(before, after) {
+    const a = Array.from(before), b = Array.from(after);
+    let head = 0, tail = 0;
+    while (head < a.length && head < b.length && a[head] === b[head]) head++;
+    while (head + tail < a.length && head + tail < b.length && a.at(-1 - tail) === b.at(-1 - tail)) tail++;
+    const x = a.slice(head, a.length - tail), y = b.slice(head, b.length - tail);
+    const oldParts = [], newParts = [];
+    function add(parts, text, changed = false) {
+      if (!text) return;
+      const last = parts.at(-1);
+      if (last?.changed === changed) last.text += text;
+      else parts.push({ text, changed });
+    }
+    const prefix = a.slice(0, head).join(''), suffix = a.slice(a.length - tail).join('');
+    add(oldParts, prefix); add(newParts, prefix);
+    if (!x.length || !y.length || (x.length + 1) * (y.length + 1) > 65536) {
+      add(oldParts, x.join(''), true); add(newParts, y.join(''), true);
+    } else {
+      const stride = y.length + 1, lengths = new Uint16Array((x.length + 1) * stride);
+      for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) {
+        const at = i * stride + j;
+        lengths[at] = x[i] === y[j] ? 1 + lengths[at + stride + 1] : Math.max(lengths[at + stride], lengths[at + 1]);
+      }
+      let i = 0, j = 0;
+      while (i < x.length || j < y.length) {
+        if (i < x.length && j < y.length && x[i] === y[j]) {
+          add(oldParts, x[i++]); add(newParts, y[j++]);
+        } else if (j === y.length || i < x.length && lengths[(i + 1) * stride + j] >= lengths[i * stride + j + 1]) {
+          add(oldParts, x[i++], true);
+        } else add(newParts, y[j++], true);
+      }
+    }
+    add(oldParts, suffix); add(newParts, suffix);
+    return [oldParts, newParts];
+  }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { canMap, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, nativeButtonGroupVisible, toolbarObstacleEligible };
+    module.exports = { canMap, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, nativeButtonGroupVisible, toolbarObstacleEligible, historyPair, historyDiff };
     return;
   }
   const host = window.parent;
@@ -195,7 +258,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.3.8', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.0', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -600,6 +663,32 @@ export function runSelectionHelper(environment) {
     #tsd-panel:not(.tsd-picker) .tsd-icon{width:32px;height:32px;font-size:14px}
     #tsd-panel:not(.tsd-picker) #tsd-panel-scroll{padding:0 12px 12px}
     #tsd-panel:not(.tsd-picker) #tsd-toggles{padding:2px 0 6px}
+    #tsd-panel.tsd-history #tsd-panel-dialog{width:760px;font-size:14px}
+    #tsd-panel.tsd-history #tsd-panel-scroll{padding:0 16px 16px}
+    #tsd-history-entry{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;margin:8px 0}
+    #tsd-history-entry,#tsd-history button{box-sizing:border-box;background:var(--tsd-veil,rgba(127,127,127,.08));border:1px solid var(--tsd-line,#777);border-radius:6px;padding:6px 10px;min-height:36px;color:inherit;font:inherit;cursor:pointer}
+    #tsd-history button:disabled{opacity:.55;cursor:default}
+    #tsd-history button:focus-visible,#tsd-history-entry:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+    #tsd-history-controls,#tsd-history-filters,#tsd-history-management{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+    #tsd-history-controls{padding:12px 0;border-bottom:1px solid var(--tsd-line,#777)}
+    #tsd-history-filters{gap:0;margin-right:auto}
+    #tsd-history-filters button{border-radius:0;margin:0}
+    #tsd-history-filters button+button{border-left:0}
+    #tsd-history-filters button:first-child{border-radius:6px 0 0 6px}
+    #tsd-history-filters button:last-child{border-radius:0 6px 6px 0}
+    #tsd-history-filters [aria-pressed="true"]{background:color-mix(in srgb,currentColor 18%,transparent);font-weight:700}
+    #tsd-history-management{padding:10px 0;border-bottom:1px solid var(--tsd-line,#777)}
+    #tsd-history-limit{box-sizing:border-box;width:9ch;margin:0 0 0 8px;color:inherit;font:inherit}
+    #tsd-history-count{margin:10px 0 0;font-size:12px}
+    #tsd-history .tsd-history-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;padding:12px 0;border-bottom:1px solid var(--tsd-line,#777)}
+    #tsd-history .tsd-history-label{font-size:12px;font-weight:700;margin-bottom:4px}
+    #tsd-history .tsd-history-text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;line-height:1.65}
+    #tsd-history del,#tsd-history ins{color:inherit;border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+    #tsd-history del{background:rgba(210,67,82,.24);text-decoration:line-through}
+    #tsd-history ins{background:rgba(57,166,109,.26);text-decoration:underline;text-underline-offset:.15em}
+    #tsd-history-empty{padding:20px 0;text-align:center}
+    #tsd-history-more{margin-top:12px}
+    @media(max-width:600px){#tsd-history .tsd-history-row{grid-template-columns:minmax(0,1fr)}#tsd-history-controls{gap:8px 4px}#tsd-history button{min-height:40px}}
     #tsd-panel:not(.tsd-picker) #tsd-toggles h4,#tsd-panel:not(.tsd-picker) #tsd-phrases-heading{font-size:12px;margin:8px 0 4px}
     #tsd-panel:not(.tsd-picker) #tsd-toggles label{min-height:34px;padding:3px 0;gap:8px}
     #tsd-panel:not(.tsd-picker) .tsd-feature-name{gap:8px}
@@ -742,6 +831,136 @@ export function runSelectionHelper(environment) {
   listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); renderMaskLayers(); });
   const settingsContent = doc.createElement('div'); settingsContent.id = 'tsd-settings-content';
   settingsContent.append(...panelScroll.childNodes); panelScroll.append(settingsContent);
+  const historyEntry = make('button', 'tsd-history-entry', settingsContent);
+  historyEntry.type = 'button';
+  make('span', '', historyEntry).textContent = '修改记录';
+  const historyEntryCount = make('span', '', historyEntry);
+  toggles.after(historyEntry);
+  const historyView = make('div', 'tsd-history', panelScroll);
+  historyView.hidden = true;
+  const historyControls = make('div', 'tsd-history-controls', historyView);
+  const historyFilters = make('div', 'tsd-history-filters', historyControls);
+  historyFilters.setAttribute('role', 'group');
+  historyFilters.setAttribute('aria-label', '操作类型');
+  const exportHistory = make('button', 'tsd-history-export', historyControls);
+  exportHistory.type = 'button'; exportHistory.textContent = '导出当前页';
+  const historyManage = iconButton('tsd-history-manage', '管理修改记录', 'fa-gear', historyControls);
+  historyManage.setAttribute('aria-controls', 'tsd-history-management');
+  historyManage.setAttribute('aria-expanded', 'false');
+  const historyManagement = make('div', 'tsd-history-management', historyView);
+  historyManagement.hidden = true;
+  const historyLimitLabel = make('label', '', historyManagement);
+  historyLimitLabel.textContent = '保留条数';
+  const historyLimitInput = make('input', 'tsd-history-limit', historyLimitLabel);
+  historyLimitInput.type = 'number'; historyLimitInput.min = '1'; historyLimitInput.step = '1';
+  const saveHistoryLimit = make('button', '', historyManagement);
+  saveHistoryLimit.type = 'button'; saveHistoryLimit.textContent = '保存上限';
+  const clearHistory = make('button', '', historyManagement);
+  clearHistory.type = 'button'; clearHistory.textContent = '清空全部';
+  const historyCount = make('div', 'tsd-history-count', historyView);
+  historyCount.setAttribute('role', 'status');
+  const historyList = make('div', 'tsd-history-list', historyView);
+  const historyEmpty = make('div', 'tsd-history-empty', historyView);
+  const historyMore = make('button', 'tsd-history-more', historyView);
+  historyMore.type = 'button'; historyMore.textContent = '加载更多';
+  const historyKey = 'm61-selection-helper:history';
+  const historyKinds = { all: '全部', edit: '编辑', delete: '删除', replace: '替换' };
+  const historyFilterButtons = new Map();
+  let showingHistory = false, historyFilter = 'all', displayedHistoryCount = 0, visibleHistory = [];
+  let historyState = { limit: 500, records: [] };
+
+  function readHistory() {
+    const saved = JSON.parse(host.localStorage.getItem(historyKey));
+    const limit = Number.isSafeInteger(saved?.limit) && saved.limit > 0 ? saved.limit : 500;
+    const records = Array.isArray(saved?.records) ? saved.records.filter(record => record &&
+      ['edit', 'delete', 'replace'].includes(record.kind) && typeof record.before === 'string' && typeof record.after === 'string') : [];
+    return { limit, records };
+  }
+  function writeHistory(limit, records) {
+    const next = { limit, records: records.slice(-limit) };
+    host.localStorage.setItem(historyKey, JSON.stringify(next));
+    historyState = next;
+  }
+  function recordHistory(p, next, kind) {
+    if (p.text === next) return;
+    try {
+      const { limit, records } = readHistory();
+      const value = next.slice(p.start, next.length - (p.text.length - p.end));
+      writeHistory(limit, [...records, { ...historyPair(p.text, p.start, p.end, value), kind }]);
+    } catch (error) {
+      console.warn('[Selection Helper] History write failed', error);
+      notify('消息已保存，但写入修改记录失败。');
+    }
+  }
+  function refreshHistory() {
+    try { historyState = readHistory(); }
+    catch (error) { console.warn('[Selection Helper] History read failed', error); }
+    historyEntryCount.textContent = `${historyState.records.length} 条 ›`;
+  }
+  function appendHistoryRows() {
+    const batch = visibleHistory.slice(displayedHistoryCount, displayedHistoryCount + 30);
+    for (const { before, after } of batch) {
+      const row = make('article', '', historyList); row.className = 'tsd-history-row';
+      const parts = historyDiff(before, after);
+      for (const [index, label, tag] of [[0, '修改前', 'del'], [1, '修改后', 'ins']]) {
+        const column = make('div', '', row);
+        const heading = make('div', '', column); heading.className = 'tsd-history-label'; heading.textContent = label;
+        const text = make('div', '', column); text.className = 'tsd-history-text';
+        if (!parts[index].length) text.textContent = '（空）';
+        for (const part of parts[index]) {
+          if (part.changed) make(tag, '', text).textContent = part.text;
+          else text.append(doc.createTextNode(part.text));
+        }
+      }
+    }
+    displayedHistoryCount += batch.length;
+    historyMore.hidden = displayedHistoryCount >= visibleHistory.length;
+  }
+  function renderHistory() {
+    historyList.replaceChildren(); displayedHistoryCount = 0;
+    visibleHistory = historyState.records.filter(record => historyFilter === 'all' || record.kind === historyFilter).reverse();
+    for (const [kind, button] of historyFilterButtons) button.setAttribute('aria-pressed', String(historyFilter === kind));
+    historyCount.textContent = `${visibleHistory.length} 条 · 共保留 ${historyState.records.length} / ${historyState.limit} 条`;
+    historyEmpty.hidden = visibleHistory.length > 0;
+    historyEmpty.textContent = historyFilter === 'all' ? '暂无修改记录' : '没有符合筛选的记录';
+    clearHistory.disabled = !historyState.records.length; exportHistory.disabled = !visibleHistory.length;
+    appendHistoryRows();
+  }
+  for (const [kind, label] of Object.entries(historyKinds)) {
+    const button = make('button', '', historyFilters);
+    button.type = 'button'; button.textContent = label;
+    historyFilterButtons.set(kind, button);
+    listen(button, 'click', () => { historyFilter = kind; renderHistory(); });
+  }
+  listen(historyMore, 'click', appendHistoryRows);
+  listen(historyManage, 'click', () => {
+    historyManagement.hidden = !historyManagement.hidden;
+    historyManage.setAttribute('aria-expanded', String(!historyManagement.hidden));
+    if (!historyManagement.hidden) historyLimitInput.value = String(historyState.limit);
+  });
+  listen(saveHistoryLimit, 'click', () => {
+    const limit = historyLimitInput.valueAsNumber;
+    if (!Number.isSafeInteger(limit) || limit < 1) { notify('请输入大于 0 的整数。'); historyLimitInput.focus(); return; }
+    try {
+      const { records } = readHistory();
+      if (records.length > limit && !host.confirm(`将只保留最新的 ${limit} 条记录，确定保存？`)) return;
+      writeHistory(limit, records);
+      renderHistory();
+    } catch (error) { console.warn('[Selection Helper] History limit failed', error); notify('保存记录上限失败。'); }
+  });
+  listen(clearHistory, 'click', () => {
+    if (!host.confirm('确定清空全部修改记录？此操作无法撤销。')) return;
+    try { writeHistory(readHistory().limit, []); renderHistory(); }
+    catch (error) { console.warn('[Selection Helper] History clear failed', error); notify('清空修改记录失败。'); }
+  });
+  listen(exportHistory, 'click', () => {
+    if (!visibleHistory.length) return;
+    const rows = visibleHistory.map(({ before, after }) => ({ before, after }));
+    const url = host.URL.createObjectURL(new host.Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }));
+    const link = doc.createElement('a'); link.href = url; link.download = `修改记录-${historyKinds[historyFilter]}.json`;
+    doc.body.append(link); link.click(); link.remove();
+    host.setTimeout(() => host.URL.revokeObjectURL(url), 30000);
+  });
   const changelog = make('div', 'tsd-changelog', panelScroll); changelog.hidden = true;
   const updateOverview = make('section', 'tsd-update-overview', changelog);
   make('div', '', updateOverview).textContent = `当前版本：v${stopStartup.status.version}`;
@@ -841,6 +1060,10 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.0", [
+      "新增修改记录，可对照并高亮编辑、删除和替换前后的文本，按操作类型筛选并导出当前页 JSON。",
+      "修改记录保存在当前浏览器，可自定义保留条数，超出后自动淘汰最早的记录。"
+    ]],
     ["v1.3.8", [
       "修复使用 display: contents 美化时，原生消息按钮可见却导致选区工具栏被误隐藏的问题。"
     ]],
@@ -1028,22 +1251,37 @@ export function runSelectionHelper(environment) {
   }
   renderReleaseNotes(releases, false);
   let showingChangelog = false, settingsScrollTop = 0;
+  listen(historyEntry, 'click', () => {
+    settingsScrollTop = panelScroll.scrollTop;
+    showingHistory = true; historyFilter = 'all';
+    historyManagement.hidden = true; historyManage.setAttribute('aria-expanded', 'false');
+    refreshHistory(); renderPanel();
+    panelScroll.scrollTop = 0; panelBack.focus({ preventScroll: true });
+  });
   listen(panelVersion, 'click', () => {
     settingsScrollTop = panelScroll.scrollTop; showingChangelog = true; renderPanel();
     panelScroll.scrollTop = 0; panelBack.focus({ preventScroll: true });
     void checkUpdates(true);
   });
   listen(panelBack, 'click', () => {
-    showingChangelog = false; renderPanel(); panelScroll.scrollTop = settingsScrollTop;
-    panelVersion.focus({ preventScroll: true });
+    const backFromHistory = showingHistory;
+    showingHistory = showingChangelog = false; renderPanel(); panelScroll.scrollTop = settingsScrollTop;
+    (backFromHistory ? historyEntry : panelVersion).focus({ preventScroll: true });
   });
   function renderPanel() {
-    settingsContent.hidden = showingChangelog;
-    changelog.hidden = !showingChangelog; panelBack.hidden = !showingChangelog;
+    settingsContent.hidden = showingChangelog || showingHistory;
+    changelog.hidden = !showingChangelog; historyView.hidden = !showingHistory;
+    panelBack.hidden = !showingChangelog && !showingHistory;
+    panel.classList.toggle('tsd-history', showingHistory);
+    if (showingHistory) {
+      panelTitleCopy.textContent = '修改记录'; panelVersion.hidden = true; renderHistory(); layoutOverlays(); return;
+    }
     if (showingChangelog) {
       panelTitleCopy.textContent = '更新公告'; panelVersion.hidden = true; layoutOverlays(); return;
     }
     const managing = panelMode === 'settings';
+    historyEntry.hidden = !managing || !!editorState;
+    if (!historyEntry.hidden) refreshHistory();
     panelTitleCopy.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
     panelVersion.hidden = !managing || !!editorState;
     toggles.hidden = !managing || !!editorState;
@@ -1091,7 +1329,7 @@ export function runSelectionHelper(environment) {
   }
   function openPanel(mode) {
     if (mode === 'settings') void checkUpdates();
-    showingChangelog = false;
+    showingHistory = showingChangelog = false;
     maskAppearance.open = false;
     panelMode = mode; editorState = null; panel.hidden = false; toolbar.hidden = floating.hidden = true;
     panel.classList.toggle('tsd-picker', mode === 'replace');
@@ -1203,7 +1441,7 @@ export function runSelectionHelper(environment) {
     try {
       deleteSlice(p.text, p.start, p.end);
       const next = p.text.slice(0, p.start) + value + p.text.slice(p.end);
-      await saveEditedMessage(p, next);
+      await saveEditedMessage(p, next, 'replace');
     } catch (e) { console.error('[Selection Helper]', e); notify('替换或保存失败，请核对消息后再试。'); }
     finally { busy = false; panel.querySelectorAll('button').forEach(button => { button.disabled = false; }); closePanel(); }
   }
@@ -2117,7 +2355,7 @@ export function runSelectionHelper(environment) {
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return null; }
     return p;
   }
-  async function saveEditedMessage(p, next) {
+  async function saveEditedMessage(p, next, kind) {
     const keepRaw = rawViews.get(p.id)?.preview === p.area;
     const readingPosition = keepRaw ? captureReadingPosition() : null;
     restoreRaw(p.id); clearSelection();
@@ -2125,6 +2363,7 @@ export function runSelectionHelper(environment) {
       const metadata = context().chatMetadata;
       if (metadata) metadata.tainted = true;
       await setMessages([{ message_id: p.id, message: next }], { refresh: 'affected' });
+      recordHistory(p, next, kind);
     } finally {
       const current = keepRaw ? snapshot(p.id) : null;
       const area = doc.querySelector(`.mes[mesid="${p.id}"] .mes_text`);
@@ -2550,7 +2789,7 @@ export function runSelectionHelper(environment) {
     if (value === p.selected) return;
     busy = true;
     try {
-      await saveEditedMessage(p, p.text.slice(0, p.start) + value + p.text.slice(p.end));
+      await saveEditedMessage(p, p.text.slice(0, p.start) + value + p.text.slice(p.end), 'edit');
     } catch (error) { console.error('[Selection Helper]', error); notify('编辑或保存失败，请核对消息后再试。'); }
     finally { if (editPosition === position && position) { position.saving = false; position.changed(); } busy = false; schedule(); }
   });
@@ -2625,7 +2864,7 @@ export function runSelectionHelper(environment) {
     busy = true; accept.disabled = cancel.disabled = true;
     try {
       const next = deleteSlice(p.text, p.start, p.end);
-      await saveEditedMessage(p, next);
+      await saveEditedMessage(p, next, 'delete');
     } catch (e) { console.error('[Selection Delete]', e); notify('删除或保存失败，请核对消息并刷新后再试。'); }
     finally { busy = false; pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule(); }
   }

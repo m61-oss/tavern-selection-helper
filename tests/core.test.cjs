@@ -5,6 +5,36 @@ const path = require('node:path');
 const source = path.join(__dirname, '../selection-helper.js');
 const core = fs.existsSync(source) ? require(source) : {};
 
+test('history expands the exact changed occurrence and retains closing quotation marks', () => {
+  const text = '前一句。\n“你好！”她问。后一句。';
+  const start = text.indexOf('你好');
+  assert.deepEqual(core.historyPair(text, start, start + 2, '您好'), {
+    before: '“你好！”她问。', after: '“您好！”她问。',
+  });
+  assert.deepEqual(core.historyPair('“你好！”\n再见。', 1, 3, '您好'), {
+    before: '“你好！”', after: '“您好！”',
+  });
+});
+
+test('history includes neighboring context when deleting a sentence boundary', () => {
+  assert.deepEqual(core.historyPair('他笑了。他点头。', 3, 4, '，'), {
+    before: '他笑了。他点头。', after: '他笑了，他点头。',
+  });
+});
+
+test('history preserves sentence merges and stops at surrounding HTML tags', () => {
+  const text = '<div title="hello!">他说。她笑了。末句。</div>';
+  const start = text.indexOf('他说');
+  assert.deepEqual(core.historyPair(text, start, start + '他说。她笑了。'.length, '他说，她笑了。'), {
+    before: '他说。她笑了。', after: '他说，她笑了。',
+  });
+  const html = '<p title="Hi!">没有标点</p>';
+  const offset = html.indexOf('标点');
+  assert.deepEqual(core.historyPair(html, offset, offset + 2, '句号'), {
+    before: '没有标点', after: '没有句号',
+  });
+});
+
 test('unique selection ignores changed surrounding paragraphs and adjacent tags', () => {
   const raw = '<hidden>old heading</hidden>\n<content>我笑了。</content>\nold ending';
   const shown = '全新的标题\n\n我笑了。\n\n全新的结尾';
