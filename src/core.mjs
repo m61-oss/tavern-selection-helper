@@ -258,7 +258,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -607,8 +607,8 @@ export function runSelectionHelper(environment) {
     #tsd-toggles input{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:24px;margin:0;opacity:0;cursor:pointer;z-index:1}
     #tsd-toggles .tsd-switch{position:relative;width:40px;height:24px;flex:none;border-radius:99px;border:1px solid color-mix(in srgb,var(--tsd-text) 24%,transparent);background:var(--tsd-hover);box-sizing:border-box;pointer-events:none}
     #tsd-toggles .tsd-switch::before{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--tsd-text);opacity:.65}
-    #tsd-toggles input:checked+.tsd-switch{background:var(--tsd-text);border-color:var(--tsd-text)}
-    #tsd-toggles input:checked+.tsd-switch::before{left:19px;opacity:1;background:var(--SmartThemeBlurTintColor,#252525)}
+    #tsd-toggles input:checked+.tsd-switch{background:color-mix(in srgb,var(--tsd-text) 27%,transparent);border-color:color-mix(in srgb,var(--tsd-text) 34%,transparent)}
+    #tsd-toggles input:checked+.tsd-switch::before{left:19px;opacity:.94}
     #tsd-toggles input:focus-visible+.tsd-switch{outline:2px solid var(--tsd-text);outline-offset:3px}
     #tsd-mask-appearance{margin:0 0 16px;border:1px solid var(--tsd-line);border-radius:8px;background:var(--tsd-veil)}
     #tsd-mask-summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;box-sizing:border-box;cursor:pointer;list-style:none;font-size:14px}
@@ -670,9 +670,8 @@ export function runSelectionHelper(environment) {
     #tsd-panel.tsd-history header .tsd-icon{margin:0;border-radius:7px}
     #tsd-panel #tsd-history-manage[aria-expanded="true"]{background:var(--tsd-active)}
     #tsd-history{display:flex;flex:1;flex-direction:column;min-height:0}
-    #tsd-history-entry{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;margin:8px 0}
-    #tsd-history-entry,#tsd-history button{background:var(--tsd-veil);border:1px solid var(--tsd-line);border-radius:6px;margin:0;padding:5px 8px;min-height:32px;color:inherit;font:inherit;cursor:pointer}
-    #tsd-history-entry{margin:8px 0}
+    #tsd-panel #tsd-history-entry{border-radius:7px}
+    #tsd-history button{background:var(--tsd-veil);border:1px solid var(--tsd-line);border-radius:6px;margin:0;padding:5px 8px;min-height:32px;color:inherit;font:inherit;cursor:pointer}
     #tsd-history-top{flex:0 1 auto;min-height:0;max-height:68%;overflow:auto;overscroll-behavior:contain;padding-top:10px}
     #tsd-history .tsd-history-segments{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;background:var(--tsd-veil);padding:3px;border:1px solid var(--tsd-line);border-radius:8px}
     #tsd-history .tsd-history-segments button{border:0;background:transparent;min-height:0;padding:6px 2px;font-size:13px;line-height:16px;white-space:nowrap}
@@ -713,9 +712,16 @@ export function runSelectionHelper(environment) {
     #tsd-panel:not(.tsd-picker) #tsd-mask-sample{font-size:12px;padding:8px}
     #tsd-panel:not(.tsd-picker) #tsd-mask-options{gap:8px}
     #tsd-panel:not(.tsd-picker) #tsd-mask-options label{font-size:12px}
-    #tsd-panel:not(.tsd-picker) #tsd-panel-tools{padding-top:4px}
-    #tsd-panel:not(.tsd-picker) #tsd-group-tabs button{min-height:32px;padding:4px 10px}
-    #tsd-panel:not(.tsd-picker) #tsd-group-actions{padding-bottom:4px;gap:2px}
+    #tsd-phrases-header{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:8px 0 4px}
+    #tsd-panel:not(.tsd-picker) #tsd-phrases-heading{margin:0}
+    #tsd-panel #tsd-phrase-add{display:inline-flex;align-items:center;gap:4px;padding:2px 5px;border:0;border-radius:5px;background:transparent;white-space:nowrap}
+    #tsd-panel:not(.tsd-picker) #tsd-panel-tools{padding:4px 0;border-bottom:1px solid var(--tsd-line)}
+    #tsd-group-scroll{display:flex;flex:1;align-items:center;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+    #tsd-group-scroll #tsd-group-tabs{flex:none;overflow:visible}
+    #tsd-panel #tsd-group-scroll button{flex:none;min-height:26px;padding:2px 8px;border:1px solid var(--tsd-line);border-radius:99px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #tsd-panel #tsd-group-add{border-style:dashed;background:transparent}
+    #tsd-panel:not(.tsd-picker) #tsd-group-actions{flex:none;padding:0 0 0 3px;gap:2px;border:0;border-left:1px solid var(--tsd-line)}
+    #tsd-panel:not(.tsd-picker) #tsd-group-actions .tsd-icon{width:26px;height:26px;font-size:12px;border-radius:6px}
     #tsd-panel:not(.tsd-picker) .tsd-phrase-row{padding:2px 6px;margin-bottom:4px;border-radius:8px}
     #tsd-panel:not(.tsd-picker) .tsd-phrase-text{padding:6px 2px}
     #tsd-panel:not(.tsd-picker) #tsd-changelog h4{font-size:12px}
@@ -773,6 +779,8 @@ export function runSelectionHelper(environment) {
   historyManage.className = 'tsd-icon';
   historyManage.setAttribute('aria-controls', 'tsd-history-management');
   historyManage.setAttribute('aria-expanded', 'false');
+  const historyEntry = iconButton('tsd-history-entry', '修改记录', 'fa-clock', panelHeader);
+  historyEntry.className = 'tsd-icon';
   const panelClose = iconButton('tsd-panel-close', '关闭', 'fa-xmark', panelHeader); panelClose.className = 'tsd-icon';
   const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
   const toggles = make('div', 'tsd-toggles', panelScroll);
@@ -820,14 +828,18 @@ export function runSelectionHelper(environment) {
   const maskStrength = make('input', 'tsd-mask-strength', maskOptions);
   maskStrength.type = 'range'; maskStrength.min = '0'; maskStrength.max = '100'; maskStrength.step = '1';
   const maskStrengthValue = make('output', 'tsd-mask-strength-value', maskOptions); maskStrengthValue.htmlFor = 'tsd-mask-strength';
-  make('h4', 'tsd-phrases-heading', panelScroll).textContent = '快捷语';
+  const phrasesHeader = make('div', 'tsd-phrases-header', panelScroll);
+  make('h4', 'tsd-phrases-heading', phrasesHeader).textContent = '快捷语';
+  const phraseAdd = iconButton('tsd-phrase-add', '添加词条', 'fa-plus', phrasesHeader);
+  phraseAdd.append('添加词条');
   const panelTools = make('div', 'tsd-panel-tools', panelScroll);
-  const tabs = make('div', 'tsd-group-tabs', panelTools); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷语分组');
-  const groupAdd = iconButton('tsd-group-add', '添加分组', 'fa-plus', panelTools); groupAdd.className = 'tsd-icon';
-  const groupActions = make('div', 'tsd-group-actions', panelScroll);
+  const groupScroll = make('div', 'tsd-group-scroll', panelTools);
+  const tabs = make('div', 'tsd-group-tabs', groupScroll); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '快捷语分组');
+  const groupAdd = make('button', 'tsd-group-add', groupScroll);
+  groupAdd.type = 'button'; groupAdd.textContent = '+ 分组'; groupAdd.setAttribute('aria-label', '添加分组');
+  const groupActions = make('div', 'tsd-group-actions', panelTools);
   const groupEdit = iconButton('tsd-group-edit', '重命名分组', 'fa-pen', groupActions); groupEdit.className = 'tsd-icon';
   const groupDelete = iconButton('tsd-group-delete', '删除分组', 'fa-trash-can', groupActions); groupDelete.className = 'tsd-icon';
-  const phraseAdd = iconButton('tsd-phrase-add', '添加快捷语', 'fa-plus', groupActions); phraseAdd.className = 'tsd-icon';
   const phraseList = make('div', 'tsd-phrase-list', panelScroll);
   const empty = make('div', 'tsd-empty', panelScroll);
   const editor = make('form', 'tsd-editor', panelScroll); editor.hidden = true;
@@ -850,11 +862,6 @@ export function runSelectionHelper(environment) {
   listen(maskAppearance, 'toggle', () => { if (!panel.hidden) layoutOverlays(); renderMaskLayers(); });
   const settingsContent = doc.createElement('div'); settingsContent.id = 'tsd-settings-content';
   settingsContent.append(...panelScroll.childNodes); panelScroll.append(settingsContent);
-  const historyEntry = make('button', 'tsd-history-entry', settingsContent);
-  historyEntry.type = 'button';
-  make('span', '', historyEntry).textContent = '修改记录';
-  const historyEntryCount = make('span', '', historyEntry);
-  toggles.after(historyEntry);
   const historyView = make('div', 'tsd-history', panelScroll);
   historyView.hidden = true;
   const historyTop = make('div', 'tsd-history-top', historyView);
@@ -920,7 +927,6 @@ export function runSelectionHelper(environment) {
   function refreshHistory() {
     try { historyState = readHistory(); }
     catch (error) { console.warn('[Selection Helper] History read failed', error); }
-    historyEntryCount.textContent = `${historyState.records.length} 条 ›`;
   }
   function appendHistoryRows() {
     const batch = visibleHistory.slice(displayedHistoryCount, displayedHistoryCount + 30);
@@ -1106,6 +1112,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.4", [
+      "调整快捷语管理布局和启用开关样式，将修改记录入口移到标题栏。",
+    ]],
     ["v1.4.3", [
       "缩小修改记录的筛选、对比视图控件和保留上限数字。",
     ]],
@@ -1326,6 +1335,8 @@ export function runSelectionHelper(environment) {
     (backFromHistory ? historyEntry : panelVersion).focus({ preventScroll: true });
   });
   function renderPanel() {
+    const managing = panelMode === 'settings';
+    historyEntry.hidden = !managing || !!editorState || showingChangelog || showingHistory;
     settingsContent.hidden = showingChangelog || showingHistory;
     changelog.hidden = !showingChangelog; historyView.hidden = !showingHistory;
     historyActions.hidden = !showingHistory;
@@ -1337,9 +1348,6 @@ export function runSelectionHelper(environment) {
     if (showingChangelog) {
       panelTitleCopy.textContent = '更新公告'; panelVersion.hidden = true; layoutOverlays(); return;
     }
-    const managing = panelMode === 'settings';
-    historyEntry.hidden = !managing || !!editorState;
-    if (!historyEntry.hidden) refreshHistory();
     panelTitleCopy.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
     panelVersion.hidden = !managing || !!editorState;
     toggles.hidden = !managing || !!editorState;
@@ -1352,17 +1360,32 @@ export function runSelectionHelper(environment) {
     maskStrength.setAttribute('aria-valuetext', `${maskLabel.textContent} ${config.maskStrength}%`);
     panelTools.hidden = groupActions.hidden = phraseList.hidden = !!editorState;
     editor.hidden = !editorState;
+    phrasesHeader.hidden = !managing || !!editorState;
+    if (managing && tabs.parentNode !== groupScroll) groupScroll.prepend(tabs);
+    if (!managing && tabs.parentNode !== panelTools) panelTools.prepend(tabs);
+    groupScroll.hidden = !managing;
     groupAdd.hidden = !managing;
     if (!currentGroup()) activeGroup = config.groups[0]?.id;
     const group = currentGroup();
     groupEdit.disabled = groupDelete.disabled = phraseAdd.disabled = !group;
     groupDelete.disabled = !group || group.id === defaultGroupId;
     groupActions.hidden = !managing || !!editorState;
+    const groupScrollLeft = groupScroll.scrollLeft;
     tabs.replaceChildren(); phraseList.replaceChildren();
     for (const g of config.groups) {
       const tab = make('button', '', tabs); tab.type = 'button'; tab.textContent = g.name;
       tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', String(g.id === activeGroup));
+      if (managing) tab.title = g.name;
       tab.onclick = () => { activeGroup = g.id; renderPanel(); };
+    }
+    if (managing && !editorState) {
+      groupScroll.scrollLeft = groupScrollLeft;
+      const selectedTab = tabs.querySelector('[aria-selected="true"]');
+      if (selectedTab) {
+        const tabBounds = selectedTab.getBoundingClientRect();
+        const scrollBounds = groupScroll.getBoundingClientRect();
+        groupScroll.scrollLeft += Math.max(0, tabBounds.right - scrollBounds.right) + Math.min(0, tabBounds.left - scrollBounds.left);
+      }
     }
     for (const phrase of group?.phrases || []) {
       const row = make('div', '', phraseList); row.className = 'tsd-phrase-row';

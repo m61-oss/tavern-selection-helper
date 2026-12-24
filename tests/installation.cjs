@@ -205,7 +205,27 @@ const server = http.createServer((req, res) => {
       if (order === 'script' || order === 'extension') {
         if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
         else await page.evaluate(() => openSettings());
-        await page.locator('#tsd-settings-content #tsd-history-entry').click();
+        const historyEntry = page.locator('header #tsd-history-entry');
+        assert.equal(await historyEntry.locator('.fa-clock').count(), 1);
+        await page.setViewportSize({ width: 320, height: 568 });
+        for (const name of ['这是第一个较长的快捷语分组', '这是第二个较长的快捷语分组']) {
+          await page.getByRole('button', { name: '添加分组' }).click();
+          await page.getByLabel('分组名称').fill(name);
+          await page.locator('#tsd-edit-save').click();
+        }
+        const groupScroll = page.locator('#tsd-group-scroll');
+        assert.equal(await groupScroll.evaluate(el => el.scrollWidth > el.clientWidth), true);
+        const groupEdit = page.getByRole('button', { name: '重命名分组' });
+        const beforeScroll = await groupEdit.boundingBox();
+        await groupScroll.evaluate(el => { el.scrollLeft = 0; });
+        assert.deepEqual(await groupEdit.boundingBox(), beforeScroll);
+        await page.getByRole('button', { name: '添加词条' }).click();
+        assert.equal(await historyEntry.isVisible(), false);
+        await page.getByLabel('快捷语内容').fill('测试词条');
+        await page.locator('#tsd-edit-save').click();
+        assert.equal(await page.getByText('测试词条', { exact: true }).isVisible(), true);
+        await historyEntry.click();
+        assert.equal(await historyEntry.isVisible(), false);
         const history = page.locator('#tsd-history');
         assert.equal(await history.locator('del').textContent(), 'alpha');
         await history.getByRole('button', { name: '编辑', exact: true }).click();
@@ -229,6 +249,10 @@ const server = http.createServer((req, res) => {
           await page.setViewportSize({ width, height });
           await page.locator('#tsd-panel-back').click();
           const settingsBounds = await panel.boundingBox();
+          const clockBounds = await historyEntry.boundingBox();
+          const closeBounds = await page.locator('#tsd-panel-close').boundingBox();
+          assert.equal(clockBounds.y, closeBounds.y);
+          assert.ok(clockBounds.x < closeBounds.x);
           await page.locator('#tsd-history-entry').click();
           assert.deepEqual(await panel.boundingBox(), settingsBounds);
           const [exportBounds, clearBounds, manageBounds] = await Promise.all([exportButton.boundingBox(), clear.boundingBox(), manage.boundingBox()]);
