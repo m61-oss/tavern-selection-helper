@@ -202,6 +202,7 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.evaluate(() => saves), 1);
       assert.equal(await page.evaluate(() => fixtureChatMetadata.tainted), true, 'message edits must mark the chat before saving');
       assert.equal(await page.locator('.mes[mesid="2"] .mes_text').textContent(), ' beta gamma');
+      assert.equal(await page.evaluate(() => localStorage.getItem('m61-selection-helper:history')), null);
       if (order === 'script' || order === 'extension') {
         if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
         else await page.evaluate(() => openSettings());
@@ -229,6 +230,25 @@ const server = http.createServer((req, res) => {
         assert.equal(await historyEntry.isVisible(), false);
         const history = page.locator('#tsd-history');
         const historyCount = history.locator('#tsd-history-count');
+        const manage = page.getByRole('button', { name: '修改记录设置' });
+        const limitInput = history.getByRole('spinbutton', { name: '保留上限' });
+        const saveLimit = history.getByRole('button', { name: '保存', exact: true });
+        assert.equal(await historyCount.textContent(), '0条 · 记录已关闭');
+        await manage.click();
+        assert.equal(await limitInput.inputValue(), '0');
+        await limitInput.fill('100');
+        await saveLimit.click();
+        await page.locator('#tsd-panel-close').click();
+        await page.evaluate(() => { messages[2].mes = 'alpha beta gamma'; render(2); });
+        await page.locator('.mes[mesid="2"] .mes_text').scrollIntoViewIfNeeded();
+        await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
+        await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
+        await page.locator('#tsd-delete').click();
+        await page.locator('#tsd-accept').click();
+        await page.waitForFunction(() => messages[2].mes === ' beta gamma');
+        if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
+        else await page.evaluate(() => openSettings());
+        await historyEntry.click();
         assert.equal(await history.locator('del').textContent(), 'alpha');
         assert.equal(await historyCount.textContent(), '1条 · 保留最近100条记录');
         await history.getByRole('button', { name: '编辑', exact: true }).click();
@@ -245,10 +265,7 @@ const server = http.createServer((req, res) => {
         ]);
         assert.equal(await history.locator('del').textContent(), 'alpha');
         const panel = page.locator('#tsd-panel-dialog');
-        const manage = page.getByRole('button', { name: '修改记录设置' });
         const clear = page.getByRole('button', { name: '清空全部', exact: true });
-        const limitInput = history.getByRole('spinbutton', { name: '保留上限' });
-        const saveLimit = history.getByRole('button', { name: '保存', exact: true });
         for (const [width, height] of [[320, 568], [1100, 700]]) {
           await page.setViewportSize({ width, height });
           await page.locator('#tsd-panel-back').click();
@@ -317,6 +334,12 @@ const server = http.createServer((req, res) => {
             await panel.screenshot({ path: path.join(process.env.SELECTION_HISTORY_PREVIEW, `history-143-${name}.png`) });
           }
         }
+        if (!(await limitInput.isVisible())) await manage.click();
+        await limitInput.fill('0');
+        await saveLimit.click();
+        assert.match(await historyCount.textContent(), /条 · 记录已关闭$/);
+        assert.equal(await exportButton.isEnabled(), true);
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('m61-selection-helper:history')).limit), 0);
         const cancelClear = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
         await clear.click();
         await cancelClear;

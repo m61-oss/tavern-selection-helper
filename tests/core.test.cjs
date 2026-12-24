@@ -16,6 +16,23 @@ test('history expands the exact changed occurrence and retains closing quotation
   });
 });
 
+test('history follows a sentence over a line break after a comma and stops at a blank line', () => {
+  const text = '前一段，\n\n他走到窗边，\n望着街上的灯光。下一句。';
+  const start = text.indexOf('窗边');
+  assert.deepEqual(core.historyPair(text, start, start + 2, '门边'), {
+    before: '他走到窗边，\n望着街上的灯光。', after: '他走到门边，\n望着街上的灯光。',
+  });
+});
+
+test('history keeps multi-sentence dialogue with its surrounding speech cues', () => {
+  const text = '前一句。她问：“你真的要走？现在就走？”说完便沉默了。后一句。';
+  const start = text.indexOf('现在');
+  assert.deepEqual(core.historyPair(text, start, start + 2, '今晚'), {
+    before: '她问：“你真的要走？现在就走？”说完便沉默了。',
+    after: '她问：“你真的要走？今晚就走？”说完便沉默了。',
+  });
+});
+
 test('history includes neighboring context when deleting a sentence boundary', () => {
   assert.deepEqual(core.historyPair('他笑了。他点头。', 3, 4, '，'), {
     before: '他笑了。他点头。', after: '他笑了，他点头。',
