@@ -258,7 +258,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.5', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -781,6 +781,7 @@ export function runSelectionHelper(environment) {
   historyManage.setAttribute('aria-expanded', 'false');
   const historyEntry = iconButton('tsd-history-entry', '修改记录', 'fa-clock', panelHeader);
   historyEntry.className = 'tsd-icon';
+  historyEntry.firstElementChild.classList.replace('fa-solid', 'fa-regular');
   const panelClose = iconButton('tsd-panel-close', '关闭', 'fa-xmark', panelHeader); panelClose.className = 'tsd-icon';
   const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
   const toggles = make('div', 'tsd-toggles', panelScroll);
@@ -1112,6 +1113,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.5", [
+      "修改记录入口改用描边时钟，主标题简化为「选中文字助手」。",
+    ]],
     ["v1.4.4", [
       "调整快捷语管理布局和启用开关样式，将修改记录入口移到标题栏。",
     ]],
@@ -1348,7 +1352,7 @@ export function runSelectionHelper(environment) {
     if (showingChangelog) {
       panelTitleCopy.textContent = '更新公告'; panelVersion.hidden = true; layoutOverlays(); return;
     }
-    panelTitleCopy.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手设置' : '替换为';
+    panelTitleCopy.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手' : '替换为';
     panelVersion.hidden = !managing || !!editorState;
     toggles.hidden = !managing || !!editorState;
     maskOptions.hidden = !managing || !!editorState || !config.maskEnabled;

@@ -206,7 +206,8 @@ const server = http.createServer((req, res) => {
         if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
         else await page.evaluate(() => openSettings());
         const historyEntry = page.locator('header #tsd-history-entry');
-        assert.equal(await historyEntry.locator('.fa-clock').count(), 1);
+        assert.equal(await historyEntry.locator('.fa-regular.fa-clock').count(), 1);
+        assert.equal(await page.locator('#tsd-panel-title-copy').textContent(), '选中文字助手');
         await page.setViewportSize({ width: 320, height: 568 });
         for (const name of ['这是第一个较长的快捷语分组', '这是第二个较长的快捷语分组']) {
           await page.getByRole('button', { name: '添加分组' }).click();
