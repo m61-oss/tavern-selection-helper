@@ -270,7 +270,7 @@ const server = http.createServer((req, res) => {
         ]);
         assert.equal(await history.locator('del').textContent(), 'alpha');
         const panel = page.locator('#tsd-panel-dialog');
-        const clear = page.getByRole('button', { name: '清空全部', exact: true });
+        const clear = page.locator('#tsd-history-clear');
         for (const [width, height] of [[320, 568], [1100, 700]]) {
           await page.setViewportSize({ width, height });
           await page.locator('#tsd-panel-back').click();
@@ -345,15 +345,43 @@ const server = http.createServer((req, res) => {
         assert.match(await historyCount.textContent(), /条 · 记录已关闭$/);
         assert.equal(await exportButton.isEnabled(), true);
         assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('m61-selection-helper:history')).limit), 0);
-        const cancelClear = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
+        await page.evaluate(() => {
+          const key = 'm61-selection-helper:history';
+          const records = Array.from({ length: 31 }, (_, i) => ({ kind: 'delete', before: `旧内容 ${i}`, after: '' }));
+          records.push({ kind: 'edit', before: '旧句子', after: '新句子' });
+          localStorage.setItem(key, JSON.stringify({ limit: 0, records }));
+        });
+        await page.locator('#tsd-panel-back').click();
+        await historyEntry.click();
+        await history.getByRole('button', { name: '删除', exact: true }).click();
+        assert.equal(await history.locator('article').count(), 30);
+        const cancelClear = page.waitForEvent('dialog').then(async dialog => {
+          const message = dialog.message();
+          await dialog.dismiss();
+          return message;
+        });
         await clear.click();
-        await cancelClear;
-        assert.ok(await history.locator('article').count());
+        assert.equal(await cancelClear, '确定清空删除页的31条记录？');
+        assert.match(await historyCount.textContent(), /^31条/);
         const confirmClear = page.waitForEvent('dialog').then(dialog => dialog.accept());
         await clear.click();
         await confirmClear;
         assert.equal(await history.locator('article').count(), 0);
         assert.equal(await clear.isDisabled(), true);
+        assert.equal(await exportButton.isDisabled(), true);
+        await history.getByRole('button', { name: '全部', exact: true }).click();
+        assert.equal(await history.locator('article').count(), 1);
+        assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('m61-selection-helper:history'))), {
+          limit: 0, records: [{ kind: 'edit', before: '旧句子', after: '新句子' }],
+        });
+        const confirmAll = page.waitForEvent('dialog').then(async dialog => {
+          const message = dialog.message();
+          await dialog.accept();
+          return message;
+        });
+        await clear.click();
+        assert.equal(await confirmAll, '确定清空全部页的1条记录？');
+        assert.equal(await history.locator('article').count(), 0);
       }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
