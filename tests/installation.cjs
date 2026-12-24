@@ -228,8 +228,11 @@ const server = http.createServer((req, res) => {
         await historyEntry.click();
         assert.equal(await historyEntry.isVisible(), false);
         const history = page.locator('#tsd-history');
+        const historyCount = history.locator('#tsd-history-count');
         assert.equal(await history.locator('del').textContent(), 'alpha');
+        assert.equal(await historyCount.textContent(), '1条 · 保留最近100条记录');
         await history.getByRole('button', { name: '编辑', exact: true }).click();
+        assert.equal(await historyCount.textContent(), '0条 · 保留最近100条记录');
         const exportButton = page.getByRole('button', { name: '导出当前页' });
         assert.equal(await exportButton.isDisabled(), true);
         await history.getByRole('button', { name: '删除', exact: true }).click();
@@ -284,7 +287,7 @@ const server = http.createServer((req, res) => {
         }
         const whiteInputTheme = await page.addStyleTag({ content: 'body input[type=number]{background:white!important;color:white!important;-webkit-text-fill-color:white!important}' });
         await manage.click();
-        assert.equal(await limitInput.inputValue(), '500');
+        assert.equal(await limitInput.inputValue(), '100');
         assert.deepEqual(await limitInput.evaluate(el => {
           const style = getComputedStyle(el);
           return [style.backgroundColor === 'rgb(255, 255, 255)', style.webkitTextFillColor];
