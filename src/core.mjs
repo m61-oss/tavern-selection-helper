@@ -233,16 +233,29 @@ export function runSelectionHelper(environment) {
     while (head + tail < a.length && head + tail < b.length && a.at(-1 - tail) === b.at(-1 - tail)) tail++;
     const x = a.slice(head, a.length - tail), y = b.slice(head, b.length - tail);
     const oldParts = [], newParts = [];
-    function add(parts, text, changed = false) {
+    function addChange(parts, text) {
       if (!text) return;
       const last = parts.at(-1);
-      if (last?.changed === changed) last.text += text;
-      else parts.push({ text, changed });
+      if (last?.changed) last.text += text;
+      else parts.push({ text, changed: true });
+    }
+    function addShared(text) {
+      if (!text) return;
+      const oldLast = oldParts.at(-1), newLast = newParts.at(-1);
+      // A change on either side breaks the shared run on both sides.
+      if (oldLast?.changed === false && newLast?.changed === false) {
+        oldLast.text += text;
+        newLast.text += text;
+      } else {
+        oldParts.push({ text, changed: false });
+        newParts.push({ text, changed: false });
+      }
     }
     const prefix = a.slice(0, head).join(''), suffix = a.slice(a.length - tail).join('');
-    add(oldParts, prefix); add(newParts, prefix);
+    addShared(prefix);
     if (!x.length || !y.length || (x.length + 1) * (y.length + 1) > 65536) {
-      add(oldParts, x.join(''), true); add(newParts, y.join(''), true);
+      addChange(oldParts, x.join(''));
+      addChange(newParts, y.join(''));
     } else {
       const stride = y.length + 1, lengths = new Uint16Array((x.length + 1) * stride);
       for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) {
@@ -252,13 +265,14 @@ export function runSelectionHelper(environment) {
       let i = 0, j = 0;
       while (i < x.length || j < y.length) {
         if (i < x.length && j < y.length && x[i] === y[j]) {
-          add(oldParts, x[i++]); add(newParts, y[j++]);
+          addShared(x[i++]);
+          j++;
         } else if (j === y.length || i < x.length && lengths[(i + 1) * stride + j] >= lengths[i * stride + j + 1]) {
-          add(oldParts, x[i++], true);
-        } else add(newParts, y[j++], true);
+          addChange(oldParts, x[i++]);
+        } else addChange(newParts, y[j++]);
       }
     }
-    add(oldParts, suffix); add(newParts, suffix);
+    addShared(suffix);
     return [oldParts, newParts];
   }
   if (typeof module !== 'undefined' && module.exports) {
@@ -284,7 +298,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.9', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.10', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -717,6 +731,7 @@ export function runSelectionHelper(environment) {
     #tsd-history .tsd-history-row+.tsd-history-row{margin-top:7px}
     #tsd-history .tsd-history-tag{display:inline-block;margin-inline-end:7px;padding:0 5px;border:1px solid var(--tsd-line);border-radius:4px;font-size:11px;opacity:.8;vertical-align:1px;user-select:none}
     #tsd-history .tsd-history-side{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:8px;margin-top:4px}
+    #tsd-history .tsd-history-side+.tsd-history-side{border-top:1px solid var(--tsd-line);margin-top:6px;padding-top:6px}
     #tsd-history .tsd-history-label{font-size:11px;opacity:.75;user-select:none}
     #tsd-history .tsd-history-text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-size:13px;line-height:1.65}
     #tsd-history del,#tsd-history ins{color:inherit;border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
@@ -1152,6 +1167,10 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.10", [
+      "修复修改记录行内对比的高亮错位，例如段末新增的句号被显示在下一段末尾。",
+      "在上下对比的「前」和「后」之间添加淡分割线。"
+    ]],
     ["v1.4.9", [
       "修改记录支持按当前筛选清空，确认时显示筛选页和记录条数。"
     ]],

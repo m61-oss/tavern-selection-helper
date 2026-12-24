@@ -382,6 +382,26 @@ const server = http.createServer((req, res) => {
         await clear.click();
         assert.equal(await confirmAll, '确定清空全部页的1条记录？');
         assert.equal(await history.locator('article').count(), 0);
+        const prefix = '他差点连步子都迈不动';
+        const suffix = '\n\n湿漉漉的头发。';
+        const changes = [['', '。'], ['。', ''], ['。', '！']];
+        await page.evaluate(records => {
+          localStorage.setItem('m61-selection-helper:history', JSON.stringify({ limit: 0, records }));
+        }, changes.map(([removed, added]) => ({ kind: 'edit', before: prefix + removed + suffix, after: prefix + added + suffix })).reverse());
+        await page.locator('#tsd-panel-back').click();
+        await historyEntry.click();
+        await manage.click();
+        await history.getByRole('button', { name: '行内', exact: true }).click();
+        const diffRows = history.locator('article');
+        assert.deepEqual(await diffRows.evaluateAll(rows => rows.map(row =>
+          Array.from(row.childNodes).slice(1).map(node => [node.nodeName, node.textContent]))),
+        changes.map(([removed, added]) => [
+          ['#text', prefix], ...(removed ? [['DEL', removed]] : []), ...(added ? [['INS', added]] : []), ['#text', suffix],
+        ]));
+        await history.getByRole('button', { name: '上下', exact: true }).click();
+        assert.deepEqual(await diffRows.first().locator('.tsd-history-text').allTextContents(), [prefix + suffix, `${prefix}。${suffix}`]);
+        assert.deepEqual(await diffRows.first().locator('.tsd-history-side').evaluateAll(sides =>
+          sides.map(side => getComputedStyle(side).borderTopWidth)), ['0px', '1px']);
       }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
