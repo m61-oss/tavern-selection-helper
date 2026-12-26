@@ -467,7 +467,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.18', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.19', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1337,6 +1337,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.19", [
+      "切换原文时尽量保持选区首行在屏幕上的位置。取消选区后点小眼睛切回，也会跟随当前阅读位置。"
+    ]],
     ["v1.4.18", [
       "提示框固定在可见屏幕上方四分之一处，水平居中，不再随选区或按钮移动。"
     ]],
@@ -2740,17 +2743,57 @@ export function runSelectionHelper(environment) {
       schedule();
     }
   }
+  // A raw view hides the original nodes without replacing them. Keep a
+  // separate Range in each view so clearing the system selection is harmless.
+  function lineAt(range, end = false) {
+    const rects = range.getClientRects();
+    const rect = rects[end ? rects.length - 1 : 0];
+    if (!rect?.height) return null;
+    return hostRect(rect, range.startContainer.ownerDocument);
+  }
+  function readingWindow() {
+    const v = viewport(), chat = doc.querySelector('#chat')?.getBoundingClientRect();
+    return { top: Math.max(v.top, chat?.top ?? v.top),
+      bottom: Math.min(v.top + v.height, chat?.bottom ?? v.top + v.height) };
+  }
+  function visibleLine(range, end) {
+    const line = lineAt(range, end), window = readingWindow();
+    return line && line.bottom > window.top && line.top < window.bottom ? line : null;
+  }
+  function alignLine(area, range, end, y) {
+    for (let el = area.parentElement; el; el = el.parentElement) {
+      if (el !== doc.scrollingElement && !/(auto|scroll)/.test(host.getComputedStyle(el).overflowY)) continue;
+      if (el.scrollHeight <= el.clientHeight) continue;
+      const line = lineAt(range, end);
+      if (!line) return;
+      const delta = line.top - y;
+      if (Math.abs(delta) < 1) return;
+      // Theme smooth scrolling would animate through the wrong paragraphs.
+      el.scrollTo({top: el.scrollTop + delta, left: el.scrollLeft, behavior:'instant'});
+    }
+  }
+  function returnLine(view) {
+    if (!view?.reading || !view.source.isConnected) return null;
+    const { original, preview, end } = view.reading;
+    if (!original.startContainer.isConnected || !preview.startContainer.isConnected) return null;
+    // Use the current screen coordinate, not a saved scrollTop. If the
+    // reader left this passage, use the new visible text instead.
+    const line = visibleLine(preview, end);
+    return line ? { area: view.source, range: original, end, y: line.top } : null;
+  }
   function restoreRaw(id, returnPosition = false) {
     removeMasks();
     const views = id === undefined ? [...rawViews.values()] : [rawViews.get(id)].filter(Boolean);
     if (!views.length) return;
-    const readingPosition = returnPosition ? captureReadingPosition() : null;
+    const line = returnPosition && views.length === 1 && returnLine(views[0]);
+    const readingPosition = returnPosition && !line ? captureReadingPosition() : null;
     for (const view of views) {
       view.source.classList.remove('tsd-source-hidden'); view.preview.remove(); rawViews.delete(view.snap.id);
     }
     raw = [...rawViews.values()].at(-1) || null;
     clearSelection(); floating.hidden = true;
-    preserveReadingPosition(readingPosition);
+    if (line) alignLine(line.area, line.range, line.end, line.y);
+    else preserveReadingPosition(readingPosition);
   }
   function showRaw(p) {
     removeMasks();
@@ -2977,6 +3020,9 @@ export function runSelectionHelper(environment) {
         if (rect && picked.owner && picked.owner !== doc) rect = hostRect(rect, picked.owner);
         if (!rect) { hiddenReason = '选区没有坐标'; toolbar.hidden = true; }
         const v = viewport();
+        // A long revealed passage may put the tail several screens away.
+        // Keep the toolbar by the visible start instead of scrolling to it.
+        if (isRaw && rect && rect.top > v.top + v.height) rect = visibleLine(picked.range, false) || rect;
         if (rect && (rect.bottom < v.top || rect.top > v.top + v.height)) { hiddenReason = '选区末尾在屏幕外'; toolbar.hidden = true; }
         if (!toolbar.hidden && rect) {
         const height = toolbar.getBoundingClientRect().height;
@@ -3217,32 +3263,20 @@ export function runSelectionHelper(environment) {
     return range;
   }
   function openRawSelection(p, location, automatic = false) {
-    const readingPosition = location ? null : captureReadingPosition();
+    const first = location && visibleLine(p.range, false);
+    const end = !first;
+    const line = first || (location && visibleLine(p.range, true));
+    const readingPosition = line ? null : captureReadingPosition();
     restoreRaw();
     const text = showRaw(p);
     if (location && text.firstChild) {
       const range = rawSelectionRange(text, location);
       const selection = host.getSelection(); selection.removeAllRanges(); selection.addRange(range);
-      const v = viewport();
       if (location.differences?.length) raw.diffRange = range.cloneRange();
-      // The toolbar follows the end of the selection. Keep it reachable even
-      // when revealing hidden text expands the selection over many screens.
-      const tail = range.cloneRange();
-      tail.collapse(false);
-      function focusRect(height) {
-        const bounds = range.getBoundingClientRect();
-        if (bounds.height <= height / 2) return bounds;
-        const caret = tail.getBoundingClientRect();
-        return caret.height ? caret : range.getClientRects().item(range.getClientRects().length - 1) || bounds;
-      }
-      for (let parent = text.parentElement; parent; parent = parent.parentElement) {
-        const css = host.getComputedStyle(parent);
-        if (!/(auto|scroll)/.test(css.overflowY) || parent.scrollHeight <= parent.clientHeight) continue;
-        const bounds = parent.getBoundingClientRect(), selected = focusRect(Math.min(v.height, parent.clientHeight));
-        parent.scrollTop += selected.top - (Math.max(bounds.top, v.top) + Math.min(bounds.bottom, v.top + v.height)) / 2;
-      }
-      const selected = focusRect(v.height);
-      if (selected.top < v.top || selected.bottom > v.top + v.height) host.scrollBy(0, selected.top - v.top - v.height / 2);
+      if (line) {
+        raw.reading = { original: p.range.cloneRange(), preview: range.cloneRange(), end };
+        alignLine(text, range, end, line.top);
+      } else preserveReadingPosition(readingPosition);
       if (automatic) notify(location.differences.length
         ? '已切换至原文，橙色标出差异。请核对选区后再次操作。'
         : '已切换至原文，请核对选区后再次操作。');

@@ -542,6 +542,68 @@ const server = http.createServer((req, res) => {
           assert.equal(await page.evaluate(() => saves), beforePreview);
           await page.click('#tsd-eye');
         }
+        // Reproduce switching in a themed, independently scrolling chat.
+        for (const action of ['delete', 'eye', 'scroll', 'away', 'long']) {
+          const before = await page.evaluate(action => {
+            const chat = document.querySelector('#chat');
+            chat.style.cssText = 'height:420px;overflow-y:auto;scroll-behavior:smooth';
+            chat.scrollIntoView({block:'center', behavior:'instant'});
+            const area = document.querySelector('.mes[mesid="2"] .mes_text');
+            const lines = Array.from({length:52}, (_,i) => '段落编号' + i + '，正文内容足够长。');
+            lines[18] = '水声变得清晰了些。';
+            lines[19] = '一墙之隔的卫生间里。';
+            area.innerHTML = lines.map(t => '<p style="margin:6px 0">' + t + '</p>').join('');
+            const first = area.children[18].firstChild, last = area.children[19].firstChild;
+            lines.splice(19, 0, action === 'long' ? '隐藏文字'.repeat(800) : '<!-- wc: 560/1500 -->');
+            messages[2].mes = lines.join('\n\n');
+            const range = document.createRange();
+            range.setStart(first, 1); range.setEnd(last, 4);
+            window.originalLine = range.cloneRange();
+            const top = () => range.getClientRects()[0].top;
+            chat.scrollTo({top:chat.scrollTop + top() - chat.getBoundingClientRect().top - 73, behavior:'instant'});
+            getSelection().removeAllRanges(); getSelection().addRange(range);
+            return top();
+          }, action);
+          await page.click(action === 'eye' ? '#tsd-eye' : '#tsd-delete');
+          await page.locator('.tsd-raw').waitFor({timeout:3000});
+          const rawY = await page.evaluate(async () => {
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            window.previewLine = getSelection().getRangeAt(0).cloneRange();
+            return previewLine.getClientRects()[0].top;
+          });
+          assert.ok(Math.abs(rawY - before) < 2, action + ' opened at ' + rawY + ' instead of ' + before);
+          if (action === 'eye') await page.click('#tsd-eye');
+          else {
+            await page.evaluate(() => getSelection().removeAllRanges());
+            await page.locator('#tsd-float').waitFor({timeout:3000});
+            assert.ok(Math.abs(await page.evaluate(() => previewLine.getClientRects()[0].top) - before) < 2);
+            if (action === 'away') await page.evaluate(() => {
+              const walker = document.createTreeWalker(document.querySelector('.tsd-raw'), NodeFilter.SHOW_TEXT);
+              const needle = '段落编号36';
+              while (walker.nextNode()) {
+                const node = walker.currentNode, index = node.data.indexOf(needle);
+                if (index < 0) continue;
+                const range = document.createRange();
+                range.setStart(node, index); range.setEnd(node, index + 1);
+                const chat = document.querySelector('#chat');
+                chat.scrollBy({top:range.getBoundingClientRect().top - chat.getBoundingClientRect().top - 200,behavior:'instant'});
+                window.awayY = range.getBoundingClientRect().top;
+                originalLine.selectNodeContents(document.querySelector('.mes[mesid="2"] .mes_text').children[36].firstChild);
+                break;
+              }
+            });
+            if (action === 'scroll') await page.evaluate(() => document.querySelector('#chat').scrollBy({top:35,behavior:'instant'}));
+            await page.click('#tsd-float');
+          }
+          await page.waitForFunction(() => !document.querySelector('.tsd-raw'));
+          const restored = await page.evaluate(async () => {
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            return originalLine.getClientRects()[0].top;
+          });
+          const expectedY = action === 'away' ? await page.evaluate(() => awayY) : before - (action === 'scroll' ? 35 : 0);
+          assert.ok(Math.abs(restored - expectedY) < 2, action + ' returned at ' + restored + ' instead of ' + expectedY);
+        }
+        await page.evaluate(() => { document.querySelector('#chat').style.cssText = ''; });
         await page.evaluate(() => {
           messages[2].mes = '重复重复';
           const area = document.querySelector('.mes[mesid="2"] .mes_text');
