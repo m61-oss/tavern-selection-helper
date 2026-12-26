@@ -542,8 +542,21 @@ const server = http.createServer((req, res) => {
           assert.equal(await page.evaluate(() => saves), beforePreview);
           await page.click('#tsd-eye');
         }
+        const duplicateSaves = await page.evaluate(() => {
+          messages[2].mes = '左甲隐藏乙。右甲乙。';
+          const area = document.querySelector('.mes[mesid="2"] .mes_text');
+          area.textContent = '左甲乙。右甲乙。';
+          area.scrollIntoView({block:'center',behavior:'instant'});
+          selectText('.mes[mesid="2"] .mes_text', 1, 3);
+          return saves;
+        });
+        await page.click('#tsd-delete');
+        await page.locator('.tsd-raw').waitFor({timeout:3000});
+        assert.equal(await page.evaluate(() => saves), duplicateSaves);
+        assert.equal(await page.evaluate(() => getSelection().toString()), '甲隐藏乙');
+        await page.click('#tsd-eye');
         // Reproduce switching in a themed, independently scrolling chat.
-        for (const action of ['delete', 'eye', 'scroll', 'away', 'long']) {
+        for (const action of ['delete', 'eye', 'scroll', 'tail', 'away', 'long']) {
           const before = await page.evaluate(action => {
             const chat = document.querySelector('#chat');
             chat.style.cssText = 'height:420px;overflow-y:auto;scroll-behavior:smooth';
@@ -577,6 +590,13 @@ const server = http.createServer((req, res) => {
             await page.evaluate(() => getSelection().removeAllRanges());
             await page.locator('#tsd-float').waitFor({timeout:3000});
             assert.ok(Math.abs(await page.evaluate(() => previewLine.getClientRects()[0].top) - before) < 2);
+            if (action === 'tail') await page.evaluate(() => {
+              const chat = document.querySelector('#chat');
+              chat.scrollBy({top:145, behavior:'instant'});
+              const last = previewLine.getClientRects();
+              window.awayY = last[last.length - 1].top;
+              originalLine.setStart(originalLine.endContainer, 0);
+            });
             if (action === 'away') await page.evaluate(() => {
               const walker = document.createTreeWalker(document.querySelector('.tsd-raw'), NodeFilter.SHOW_TEXT);
               const needle = '段落编号36';
@@ -600,7 +620,7 @@ const server = http.createServer((req, res) => {
             await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
             return originalLine.getClientRects()[0].top;
           });
-          const expectedY = action === 'away' ? await page.evaluate(() => awayY) : before - (action === 'scroll' ? 35 : 0);
+          const expectedY = ['away','tail'].includes(action) ? await page.evaluate(() => awayY) : before - (action === 'scroll' ? 35 : 0);
           assert.ok(Math.abs(restored - expectedY) < 2, action + ' returned at ' + restored + ' instead of ' + expectedY);
         }
         await page.evaluate(() => { document.querySelector('#chat').style.cssText = ''; });

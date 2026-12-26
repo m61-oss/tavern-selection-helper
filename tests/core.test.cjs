@@ -268,3 +268,24 @@ test('notice stays centered at one quarter of the visual viewport', () => {
   assert.equal(core.noticeTop({top:100,height:600}, 60, 12, 12), 220);
   assert.equal(core.noticeTop({top:20,height:80}, 56, 12, 12), 32);
 });
+
+test('a hidden gap in the first occurrence cannot redirect edits to the second', () => {
+  for (const sep of ['', '\n\n']) {
+    const part = '甲'+sep+'乙';
+    const raw = '左甲'+sep+'隐藏'+sep+'乙。右'+part+'。';
+    const shown = '左'+part+'。右'+part+'。';
+    const first = shown.indexOf('甲'), second = shown.lastIndexOf('甲');
+    assert.equal(core.locateRenderedText(raw, shown, first, first + part.length), null);
+    assert.deepEqual(core.locateRenderedText(raw, shown, second, second + part.length),
+      {start:raw.lastIndexOf('甲'), end:raw.length-1});
+    assert.equal(core.previewSelection(raw, shown, first, first + part.length).start, 1);
+  }
+  assert.equal(core.locateRenderedText('甲乙', '甲乙甲乙', 2, 4), null);
+});
+test('moving a break in a long selection does not move hidden whitespace with it', () => {
+  const prefix = '甲'.repeat(300);
+  const edit = core.inlineSpacing(prefix + '\n \n乙丙丁', prefix + '\n\n乙丙丁');
+  const moved = prefix + '乙丙\n丁';
+  assert.equal(edit.read(moved), moved);
+  assert.equal(edit.read('首' + moved + '尾'), '首' + moved + '尾');
+});
