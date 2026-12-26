@@ -157,3 +157,20 @@ test('selection toolbar avoidance gap is controlled only by its setting', () => 
   assert.equal(core.selectionToolbarGap(false), 0);
   assert.equal(core.selectionToolbarGap(true), 44);
 });
+
+test('paragraph whitespace maps to original offsets without consuming adjacent text', () => {
+  for (const gap of ['\n\n', '\n \t\n', '\r\n\r\n', '\n\n\n', '\u00a0', '  ']) {
+    const raw = '前甲' + gap + '乙后';
+    const shown = '前甲\n\n乙后\n\n';
+    const span = core.locateRenderedText(raw, shown, 1, 5);
+    assert.deepEqual(span, {start:1,end:raw.length - 1});
+    assert.equal(core.deleteSlice(raw, span.start, span.end), '前后');
+  }
+});
+test('whitespace matching distinguishes repeated paragraphs and refuses hidden content', () => {
+  const shown = '甲\n\n乙';
+  for (const raw of ['甲\n<tag>\n乙', '甲\n\u200b\n乙', '甲 \n乙甲\t乙', '甲乙'])
+    assert.equal(core.locateRenderedText(raw, shown, 0, shown.length), null);
+  const raw = '甲\n\n乙和甲\n \n乙';
+  assert.deepEqual(core.locateRenderedText(raw, '甲\n\n乙和甲\n\n乙', 5, 9), {start:5,end:10});
+});

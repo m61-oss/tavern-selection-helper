@@ -403,6 +403,50 @@ const server = http.createServer((req, res) => {
         assert.deepEqual(await diffRows.first().locator('.tsd-history-side').evaluateAll(sides =>
           sides.map(side => getComputedStyle(side).borderTopWidth)), ['0px', '1px']);
       }
+      if (order === 'script' || order === 'extension') {
+        await page.click('#tsd-panel-close');
+        await page.locator('.mes[mesid="2"] .mes_text').scrollIntoViewIfNeeded();
+        for (const action of ['unchanged', 'edit', 'merge', 'replace', 'delete']) {
+          const beforeSaves = await page.evaluate(() => saves);
+          const gap = action === 'unchanged' ? '\n\n' : '\n \t\n';
+          await page.evaluate(async gap => {
+            messages[2].mes = '前甲' + gap + '乙后';
+            const area = document.querySelector('.mes[mesid="2"] .mes_text');
+            area.innerHTML = gap === '\n\n' ? '前甲<br>乙后' : '<p>前甲</p><p>乙后</p>';
+            area.scrollIntoView({block:'center', behavior:'instant'});
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            selectText('.mes[mesid="2"] .mes_text', 1, 3);
+          }, gap);
+          await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
+          if (action === 'delete') {
+            await page.click('#tsd-delete');
+            await page.click('#tsd-accept');
+          } else if (action === 'replace') {
+            await page.click('#tsd-replace');
+            await page.locator('.tsd-phrase-use').first().click();
+          } else {
+            await page.click('#tsd-inline-edit');
+            const input = page.locator('.tsd-inline-input');
+            assert.equal(await input.textContent({timeout:3000}), '甲' + gap + '乙');
+            if (action === 'edit') {
+              await page.evaluate(n => selectText('.tsd-inline-input', 1 + n, 2 + n), gap.length);
+              await page.keyboard.insertText('丁');
+              await page.evaluate(() => selectText('.tsd-inline-input', 0, 1));
+              await page.keyboard.insertText('丙');
+            }
+            if (action === 'merge') {
+              await page.evaluate(n => selectText('.tsd-inline-input', 1, 1 + n), gap.length);
+              await page.keyboard.press('Backspace');
+            }
+            await page.click('#tsd-inline-save');
+            // Wait for keyboard/scroll protection to release before replacing the fixture.
+            await page.waitForFunction(() => !document.scrollingElement.style.overflowAnchor);
+          }
+          assert.equal(await page.evaluate(() => saves), beforeSaves + Number(action !== 'unchanged'), action);
+          const result = {unchanged:'甲'+gap+'乙', edit:'丙'+gap+'丁', merge:'甲乙', replace:'测试词条', delete:''};
+          assert.equal(await page.evaluate(() => messages[2].mes), '前' + result[action] + '后', action);
+        }
+      }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
       assert.equal(await page.locator('#tsd-toolbar').count(), 0);
