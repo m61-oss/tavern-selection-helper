@@ -1,5 +1,17 @@
 export function runSelectionHelper(environment) {
   'use strict';
+  function noticeTop(v, height, top, bottom, obstacles) {
+    const min = v.top + top, max = Math.max(min, v.top + v.height - bottom - height);
+    const clamp = y => Math.max(min, Math.min(max, y));
+    const target = clamp(v.top + v.height / 4 - height / 2);
+    const candidates = [target, ...obstacles.flatMap(r => [r.top - height - 10, r.bottom + 10])];
+    // Prefer an unobstructed spot nearest the reading position. If the
+    // selection fills the screen, keep controls accessible first.
+    const free = (y, r) => y + height + 10 <= r.top || y >= r.bottom + 10;
+    const positions = candidates.map(clamp).sort((a, b) => Math.abs(a - target) - Math.abs(b - target));
+    return positions.find(y => obstacles.every(r => free(y, r))) ??
+      positions.find(y => obstacles.every(r => r.selection || free(y, r))) ?? target;
+  }
   function selectionToolbarGap(enabled) { return enabled ? 44 : 0; }
   function nativeButtonGroupVisible(containerVisible, childVisibility) {
     if (containerVisible) return true;
@@ -441,7 +453,7 @@ export function runSelectionHelper(environment) {
     return [oldParts, newParts];
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { canMap, previewSelection, inlineSpacing, locateRenderedText, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, nativeButtonGroupVisible, toolbarObstacleEligible, historyPair, historyDiff };
+    module.exports = { canMap, noticeTop, previewSelection, inlineSpacing, locateRenderedText, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, nativeButtonGroupVisible, toolbarObstacleEligible, historyPair, historyDiff };
     return;
   }
   const host = window.parent;
@@ -463,7 +475,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.16', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.17', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1333,6 +1345,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.17", [
+      "提示框移至屏幕上方约四分之一处，自动避让选中文字和操作按钮。"
+    ]],
     ["v1.4.16", [
       "原文差异改用柔和的半透明暖色，移除下划线。高亮跟随选区，取消选择后自动消失。"
     ]],
@@ -2038,16 +2053,26 @@ export function runSelectionHelper(environment) {
       position(panel, { x: v.left, y: v.top }); panel.style.width = `${v.width}px`; panel.style.height = `${v.height}px`;
       panelDialog.style.maxHeight = showingChangelog ? 'min(560px, 100%)' : '100%';
     }
-    if (!notice.hidden) {
-      const css = host.getComputedStyle(overlay);
-      const left = parseFloat(css.paddingLeft) || 12, right = parseFloat(css.paddingRight) || 12;
-      const top = parseFloat(css.paddingTop) || 12, bottom = parseFloat(css.paddingBottom) || 12;
-      notice.style.maxWidth = `${Math.max(1, v.width - left - right)}px`;
-      notice.style.maxHeight = `${Math.max(1, v.height - top - bottom)}px`;
-      const r = notice.getBoundingClientRect();
-      position(notice, { x: v.left + left + Math.max(0, (v.width - left - right - r.width) / 2),
-        y: Math.max(v.top + top, v.top + v.height - bottom - r.height) });
+    if (!notice.hidden) layoutNotice(v);
+  }
+  function layoutNotice(v) {
+    const css = host.getComputedStyle(overlay);
+    const left = parseFloat(css.paddingLeft) || 12, right = parseFloat(css.paddingRight) || 12;
+    const top = parseFloat(css.paddingTop) || 12, bottom = parseFloat(css.paddingBottom) || 12;
+    notice.style.maxWidth = `${Math.max(1, v.width - left - right)}px`;
+    notice.style.maxHeight = `${Math.max(1, v.height - top - bottom)}px`;
+    const r = notice.getBoundingClientRect();
+    const x = v.left + left + Math.max(0, (v.width - left - right - r.width) / 2);
+    const obstacles = [toolbar, inlineActions, floating].filter(el => !el.hidden)
+      .map(el => el.getBoundingClientRect()).filter(rect => rect.right > x && rect.left < x + r.width);
+    const selection = host.getSelection();
+    if (selection?.rangeCount && !selection.isCollapsed) {
+      const rect = selection.getRangeAt(0).getBoundingClientRect();
+      if (rect.right > x && rect.left < x + r.width) {
+        obstacles.push({ top: rect.top, bottom: rect.bottom, selection: true });
+      }
     }
+    position(notice, { x, y: noticeTop(v, r.height, top, bottom, obstacles) });
   }
   function blocked() {
     const c = context();
@@ -2929,7 +2954,7 @@ export function runSelectionHelper(environment) {
         floating.style.removeProperty('--tsd-captured-size');
         floating.style.removeProperty('margin-inline'); floating.style.removeProperty('margin-block');
       }
-      if (inlineEdit || pending || !panel.hidden || !notice.hidden) layoutOverlays();
+      if (pending || !panel.hidden) layoutOverlays();
       const isGenerating = generationActive();
       const nativeButtons = latestButtonGroupVisible();
       const waitingForNativeButtons = nativeButtons === null;
@@ -2981,6 +3006,7 @@ export function runSelectionHelper(environment) {
         floatPosition = clampPoint(floatPosition?.x ?? v.left + v.width - bounds.width - 16, floatPosition?.y ?? v.top + v.height / 2, bounds.width, bounds.height, v);
         position(floating, floatPosition);
       }
+      if (!notice.hidden) layoutNotice(viewport());
     } catch (e) { hiddenReason = '界面更新报错'; updateError = String(e); toolbar.hidden = floating.hidden = true; console.warn('[Selection Delete]', e); }
     // Other plugins may create or move their controls after selectionchange.
     // Recheck geometry only while our toolbar is visible.
