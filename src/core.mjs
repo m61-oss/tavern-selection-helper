@@ -490,7 +490,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.5.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.5.2', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -899,7 +899,7 @@ export function runSelectionHelper(environment) {
     #tsd-panel:not(.tsd-picker) h3{font-size:14px}
     #tsd-panel:not(.tsd-picker) .tsd-icon{width:32px;height:32px;font-size:14px}
     #tsd-panel:not(.tsd-picker) #tsd-panel-scroll{padding:0 12px 12px}
-    #tsd-panel:not(.tsd-picker) #tsd-toggles{padding:2px 0 6px}
+    #tsd-panel:not(.tsd-picker) #tsd-toggles{padding:2px 0 6px;container-type:inline-size}
     #tsd-panel:not(.tsd-picker) #tsd-panel-dialog{height:520px}
     #tsd-panel.tsd-history #tsd-panel-scroll{display:flex;flex:1;overflow:hidden;padding-bottom:0}
     #tsd-panel #tsd-history-actions{display:flex;align-items:center;gap:2px;flex:none}
@@ -944,6 +944,18 @@ export function runSelectionHelper(environment) {
     #tsd-panel:not(.tsd-picker) .tsd-switch{width:34px;height:20px}
     #tsd-panel:not(.tsd-picker) .tsd-switch::before{width:12px;height:12px}
     #tsd-panel:not(.tsd-picker) input:checked+.tsd-switch::before{left:17px}
+    #tsd-feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:19px}
+    #tsd-panel #tsd-toggles #tsd-feature-grid label{min-height:38px;gap:4px}
+    #tsd-feature-grid label:nth-child(2),#tsd-toggles label[hidden]+label{border-top:0}
+    #tsd-panel #tsd-feature-grid .tsd-feature-name{gap:6px}
+    @container (max-width:277px){
+      #tsd-feature-grid{column-gap:12px}
+      #tsd-feature-grid label{font-size:11px}
+      #tsd-panel #tsd-feature-grid .tsd-feature-name{gap:3px}
+      #tsd-panel #tsd-feature-grid .tsd-feature-name i{width:12px}
+      #tsd-panel #tsd-feature-grid .tsd-switch,#tsd-panel #tsd-feature-grid input{width:30px}
+      #tsd-panel #tsd-feature-grid input:checked+.tsd-switch::before{left:13px}
+    }
     #tsd-panel:not(.tsd-picker) #tsd-mask-summary{min-height:36px;padding:5px 10px;gap:6px;font-size:12px}
     #tsd-panel:not(.tsd-picker) #tsd-mask-summary-value{font-size:11px}
     #tsd-panel:not(.tsd-picker) #tsd-mask-style-row button{min-height:30px;padding:4px 9px;font-size:12px}
@@ -1026,8 +1038,9 @@ export function runSelectionHelper(environment) {
   const panelScroll = make('div', 'tsd-panel-scroll', panelDialog);
   const toggles = make('div', 'tsd-toggles', panelScroll);
   make('h4', '', toggles).textContent = '功能开关';
-  function featureToggle(id, title, checked, icon) {
-    const label = make('label', '', toggles);
+  const featureGrid = make('div', 'tsd-feature-grid', toggles);
+  function featureToggle(id, title, checked, icon, parent = featureGrid) {
+    const label = make('label', '', parent);
     const name = make('span', '', label); name.className = 'tsd-feature-name';
     const glyph = make('i', '', name); glyph.className = `fa-solid ${icon}`; glyph.setAttribute('aria-hidden', 'true');
     make('span', '', name).textContent = title;
@@ -1036,13 +1049,15 @@ export function runSelectionHelper(environment) {
     return input;
   }
   const deleteToggle = featureToggle('tsd-enable-delete', '删除', config.deleteEnabled, 'fa-trash-can');
-  const deleteConfirmToggle = featureToggle('tsd-delete-confirm', '删除前确认', config.deleteConfirm, 'fa-circle-check');
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
   const pinToggle = featureToggle('tsd-enable-pin', '首尾选取', config.pinEnabled, 'fa-thumbtack');
-  const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
-  const iosAvoidanceToggle = featureToggle('tsd-ios-selection-avoidance', '选区工具栏留空', config.iosSelectionAvoidance, 'fa-arrows-up-down');
   const maskToggle = featureToggle('tsd-enable-mask', '打码', config.maskEnabled, 'fa-smog');
+  const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛常驻', config.persistentEye, 'fa-eye');
+  persistentEyeToggle.parentElement.title = '小眼睛悬浮球常驻';
+  make('h4', '', toggles).textContent = '辅助设置';
+  const deleteConfirmToggle = featureToggle('tsd-delete-confirm', '删除前确认', config.deleteConfirm, 'fa-circle-check', toggles);
+  const iosAvoidanceToggle = featureToggle('tsd-ios-selection-avoidance', '选区工具栏留空', config.iosSelectionAvoidance, 'fa-arrows-up-down', toggles);
   const maskAppearance = make('details', 'tsd-mask-appearance', panelScroll);
   const maskSummary = make('summary', 'tsd-mask-summary', maskAppearance);
   make('span', '', maskSummary).textContent = '模糊样式';
@@ -1367,6 +1382,10 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.5.2", [
+      "功能开关改为双列排列，删除前确认和选区工具栏留空移入辅助设置。",
+      "关闭删除或打码时，自动隐藏对应的删除前确认或模糊样式，重新开启时保留原设置。"
+    ]],
     ["v1.5.1", [
       "首尾选取图钉与其他工具栏图标同尺寸居中显示，缩小右下角的「头」「尾」角标。"
     ]],
@@ -1668,6 +1687,7 @@ export function runSelectionHelper(environment) {
     panelTitleCopy.textContent = editorState ? (editorState.kind === 'group' ? '编辑分组' : '编辑快捷语') : managing ? '选中文字助手' : '替换为';
     panelVersion.hidden = !managing || !!editorState;
     toggles.hidden = !managing || !!editorState;
+    deleteConfirmToggle.parentElement.hidden = !config.deleteEnabled;
     maskOptions.hidden = !managing || !!editorState || !config.maskEnabled;
     maskAppearance.hidden = maskOptions.hidden;
     renderMaskStyleControls();
@@ -1757,7 +1777,7 @@ export function runSelectionHelper(environment) {
     editError.textContent = ''; renderPanel();
     (kind === 'group' ? editName : editText).focus({ preventScroll: true });
   }
-  listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
+  listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); renderPanel(); });
   listen(deleteConfirmToggle, 'change', () => { config.deleteConfirm = deleteConfirmToggle.checked; saveConfig(); });
   listen(pinToggle, 'change', () => {
     config.pinEnabled = pinToggle.checked;

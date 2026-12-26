@@ -214,6 +214,39 @@ const server = http.createServer((req, res) => {
       if (order === 'script' || order === 'extension') {
         if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
         else await page.evaluate(() => openSettings());
+        assert.deepEqual(await page.locator('#tsd-toggles h4').allTextContents(), ['功能开关', '辅助设置']);
+        const features = page.locator('#tsd-feature-grid label');
+        assert.deepEqual(await features.allTextContents(), ['删除', '替换', '编辑', '首尾选取', '打码', '小眼睛常驻']);
+        for (const width of [390, 320]) {
+          await page.setViewportSize({ width, height: 568 });
+          const cells = await features.evaluateAll(labels => labels.map(label => {
+            const { x, y } = label.getBoundingClientRect();
+            return { x, y, lines: label.querySelector('.tsd-feature-name span').getClientRects().length,
+              fits: label.scrollWidth <= label.clientWidth && label.querySelector('.tsd-feature-name').clientHeight < 30 };
+          }));
+          for (let i = 0; i < 6; i += 2) {
+            assert.equal(cells[i].y, cells[i + 1].y);
+            assert.ok(cells[i].x < cells[i + 1].x);
+          }
+          assert.ok(cells.every(cell => cell.fits && cell.lines === 1), JSON.stringify(cells));
+        }
+        const confirm = page.locator('#tsd-delete-confirm');
+        await confirm.uncheck();
+        await page.locator('#tsd-enable-delete').uncheck();
+        assert.equal(await confirm.locator('..').isVisible(), false);
+        assert.equal(await page.locator('#tsd-ios-selection-avoidance').isVisible(), true);
+        await page.locator('#tsd-enable-delete').check();
+        assert.equal(await confirm.isVisible(), true);
+        assert.equal(await confirm.isChecked(), false);
+        await confirm.check();
+        const mask = page.locator('#tsd-enable-mask');
+        await mask.check();
+        const summary = await page.locator('#tsd-mask-summary-value').textContent();
+        await mask.uncheck();
+        assert.equal(await page.locator('#tsd-mask-appearance').isVisible(), false);
+        await mask.check();
+        assert.equal(await page.locator('#tsd-mask-appearance').isVisible(), true);
+        assert.equal(await page.locator('#tsd-mask-summary-value').textContent(), summary);
         const historyEntry = page.locator('header #tsd-history-entry');
         assert.equal(await historyEntry.locator('.fa-regular.fa-clock').count(), 1);
         assert.equal(await page.locator('#tsd-panel-title-copy').textContent(), '选中文字助手');
