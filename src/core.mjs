@@ -262,6 +262,44 @@ export function runSelectionHelper(environment) {
     const left = Math.min(oldLeft, newLeft), right = Math.max(oldRight, newRight - delta);
     return { before: text.slice(left, right), after: next.slice(left, right + delta) };
   }
+  // Keep the exact source for each visible separator. Only unchanged runs
+  // inherit their original spelling; new or removed breaks follow the edit.
+  function inlineSpacing(raw, shown) {
+    const source = foldSpacing(raw), view = foldSpacing(shown);
+    if (source.folded !== view.folded) return null;
+    const gaps = new Map();
+    const display = view.folded.replace(/ /g, (_, i) => {
+      const visible = shown.slice(view.offsets[i], view.offsets[i + 1]);
+      const separator = /[\r\n]/.test(visible) ? '\n' : ' ';
+      const original = raw.slice(source.offsets[i], source.offsets[i + 1]);
+      if (original !== separator) gaps.set(i, original);
+      return separator;
+    });
+    function read(value) {
+      if (value === display) return raw;
+      if (!gaps.size) return value;
+      // The bounded history diff treats very long replacements as one edit.
+      // Align unchanged separators first when both sides keep the same layout.
+      if (display.length * value.length > 65536) {
+        const separators = text => [...text.matchAll(/[ \n]/g)];
+        const old = separators(display), next = separators(value);
+        if (old.length === next.length && old.every((m, i) => m[0] === next[i][0])) {
+          let index = 0;
+          return value.replace(/[ \n]/g, ch => gaps.get(old[index++].index) ?? ch);
+        }
+      }
+      const [before, after] = historyDiff(display, value);
+      let cursor = 0, part = 0;
+      return after.map(run => {
+        if (run.changed) return run.text;
+        while (before[part].changed) cursor += before[part++].text.length;
+        const offset = cursor;
+        cursor += before[part++].text.length;
+        return run.text.replace(/[ \n]/g, (ch, index) => gaps.get(offset + index) ?? ch);
+      }).join('');
+    }
+    return { display, read };
+  }
   function historyDiff(before, after) {
     const a = Array.from(before), b = Array.from(after);
     let head = 0, tail = 0;
@@ -312,7 +350,7 @@ export function runSelectionHelper(environment) {
     return [oldParts, newParts];
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { canMap, locateRenderedText, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, nativeButtonGroupVisible, toolbarObstacleEligible, historyPair, historyDiff };
+    module.exports = { canMap, inlineSpacing, locateRenderedText, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, nativeButtonGroupVisible, toolbarObstacleEligible, historyPair, historyDiff };
     return;
   }
   const host = window.parent;
@@ -334,7 +372,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.11', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.12', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1203,6 +1241,10 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.12", [
+      "修复正常模式跨段落编辑时，选区前后的文字被挤到独立行的问题。",
+      "编辑时隐藏原文多余的空白，保存时自动保留未改动的段落间隔。"
+    ]],
     ["v1.4.11", [
       "优化跨段落选区定位，换行、空格和制表符数量不同也能删除、替换或编辑。",
       "原位编辑保留选区内的原始空白，主动合并段落时一起移除段落间隔。"
@@ -2552,6 +2594,10 @@ export function runSelectionHelper(environment) {
       notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return null;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return null; }
+    if (!p.frameSelection && located.shown != null &&
+        !Array.from(p.area.querySelectorAll('pre,code')).some(node => p.range.intersectsNode(node))) {
+      p.renderedText = located.shown.slice(located.from, located.to);
+    }
     return p;
   }
   async function saveEditedMessage(p, next, kind) {
@@ -2944,14 +2990,30 @@ export function runSelectionHelper(environment) {
     container.replaceChildren(...original.map(node => node.cloneNode(true)));
     const atPath = path => path.reduce((node, index) => node.childNodes[index], container);
     range.setStart(atPath(startPath), startOffset); range.setEnd(atPath(endPath), endOffset);
+    const rawText = p.text.slice(p.start, p.end);
+    const spacing = p.renderedText == null ? null : inlineSpacing(rawText, p.renderedText);
+    const blockAt = node => {
+      const element = node.nodeType === 1 ? node : node.parentElement;
+      const block = element.closest('p,div');
+      return block?.parentNode === container && host.getComputedStyle(block).display === 'block' ? block : null;
+    };
+    const first = blockAt(range.startContainer), last = blockAt(range.endContainer);
     range.deleteContents();
+    // A cross-paragraph Range collapses between the two blocks. Put the
+    // editor and trailing text on the same inline flow in the disposable clone.
+    if (spacing && first && last && first !== last && first.parentNode === container && last.parentNode === container) {
+      range.selectNodeContents(first);
+      range.collapse(false);
+      first.append(...last.childNodes);
+      last.remove();
+    }
     const input = doc.createElement('span');
     input.className = 'tsd-inline-input'; input.contentEditable = 'plaintext-only';
     input.setAttribute('role', 'textbox'); input.setAttribute('aria-label', '编辑选中文字'); input.setAttribute('aria-multiline', 'true');
-    input.textContent = p.text.slice(p.start, p.end);
+    input.textContent = spacing?.display ?? rawText;
     const wrap = doc.createElement('span'); wrap.style.position = 'relative';
     wrap.append(input, editOrigin); range.insertNode(wrap);
-    inlineEdit = { p, container, original, input };
+    inlineEdit = { p, container, original, input, spacing };
     input.addEventListener('keydown', stopHorizontalNavigation);
     inlineActions.hidden = false; toolbar.hidden = floating.hidden = true;
     editPosition?.align();
@@ -2971,8 +3033,9 @@ export function runSelectionHelper(environment) {
     if (!edit || blocked()) return;
     const p = edit.p;
     const originalText = p.frameSelection ? p.selected : p.text.slice(p.start, p.end);
-    const value = !p.frameSelection && !edit.input.childElementCount
+    const typed = !p.frameSelection && !edit.input.childElementCount
       ? edit.input.textContent : edit.input.innerText.replace(/\r\n?/g, '\n');
+    const value = edit.spacing?.read(typed) ?? typed;
     if (p.frameSelection) edit.restore?.();
     if (!sameSnapshot(p, snapshot(p.id))) {
       cancelInlineEdit(); notify('消息或聊天已变化，已取消编辑，请重新选择。'); return;

@@ -174,3 +174,25 @@ test('whitespace matching distinguishes repeated paragraphs and refuses hidden c
   const raw = '甲\n\n乙和甲\n \n乙';
   assert.deepEqual(core.locateRenderedText(raw, '甲\n\n乙和甲\n\n乙', 5, 9), {start:5,end:10});
 });
+
+test('normal editing displays one break per paragraph and restores untouched source gaps', () => {
+  const raw = '甲\n \t\n乙\r\n\r\n丙   丁';
+  const edit = core.inlineSpacing(raw, '甲\n\n乙\n\n丙 丁');
+  assert.equal(edit.display, '甲\n乙\n丙 丁');
+  assert.equal(edit.read(edit.display), raw);
+  assert.equal(edit.read('改\n乙\n另 丁'), '改\n \t\n乙\r\n\r\n另   丁');
+  assert.equal(edit.read('改乙\n另 丁'), '改乙\r\n\r\n另   丁');
+  assert.equal(edit.read('改乙\n另丁'), '改乙\r\n\r\n另丁');
+  assert.equal(edit.read('改乙\n\n另丁'), '改乙\r\n\r\n\n另丁');
+});
+test('a visible space does not expose raw paragraph breaks', () => {
+  const edit = core.inlineSpacing('甲\n\n乙', '甲 乙');
+  assert.equal(edit.display, '甲 乙');
+  assert.equal(edit.read('甲丙'), '甲丙');
+});
+
+test('edits far apart retain the intervening original paragraph gap', () => {
+  const middle = '长'.repeat(500);
+  const edit = core.inlineSpacing('甲' + middle + '\n \n乙', '甲' + middle + '\n\n乙');
+  assert.equal(edit.read('丙' + middle + '\n丁'), '丙' + middle + '\n \n丁');
+});

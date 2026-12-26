@@ -427,15 +427,34 @@ const server = http.createServer((req, res) => {
           } else {
             await page.click('#tsd-inline-edit');
             const input = page.locator('.tsd-inline-input');
-            assert.equal(await input.textContent({timeout:3000}), '甲' + gap + '乙');
+            assert.equal(await input.textContent({timeout:3000}), '甲\n乙');
+            const lines = await input.evaluate(el => {
+              const area = el.closest('.mes_text');
+              const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+              const tops = [];
+              while (walker.nextNode()) {
+                const node = walker.currentNode;
+                for (let i = 0; i < node.length; i++) {
+                  if (!'前甲乙后'.includes(node.data[i])) continue;
+                  const range = document.createRange();
+                  range.setStart(node, i); range.setEnd(node, i + 1);
+                  tops.push(Math.round(range.getBoundingClientRect().top));
+                }
+              }
+              return tops;
+            });
+            assert.equal(lines.length, 4);
+            assert.equal(lines[0], lines[1]);
+            assert.equal(lines[2], lines[3]);
+            assert.ok(lines[2] > lines[1]);
             if (action === 'edit') {
-              await page.evaluate(n => selectText('.tsd-inline-input', 1 + n, 2 + n), gap.length);
+              await page.evaluate(() => selectText('.tsd-inline-input', 2, 3));
               await page.keyboard.insertText('丁');
               await page.evaluate(() => selectText('.tsd-inline-input', 0, 1));
               await page.keyboard.insertText('丙');
             }
             if (action === 'merge') {
-              await page.evaluate(n => selectText('.tsd-inline-input', 1, 1 + n), gap.length);
+              await page.evaluate(() => selectText('.tsd-inline-input', 1, 2));
               await page.keyboard.press('Backspace');
             }
             await page.click('#tsd-inline-save');
