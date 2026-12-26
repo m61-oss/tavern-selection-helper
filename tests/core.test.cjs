@@ -214,3 +214,26 @@ test('preview skips spacing differences and maps long local context back to full
   assert.deepEqual(loc, { start:prefix.length, end:prefix.length+a.length,
     differences:[[prefix.length+5,prefix.length+7],[prefix.length+8,prefix.length+10]] });
 });
+
+test('preview restores a cross-paragraph selection around hidden word counts without enabling edits', () => {
+  const count = '<!-- wc: 560/1500 -->';
+  const a = '了些，哗啦啦地一直没停。', b = '一墙之隔的卫生间里，被姜桐奉为';
+  for (const prefix of ['水声变得清晰', '长文'.repeat(1200) + '水声变得清晰']) {
+    const source = prefix + a + '\n\n' + count + '\n\n' + b + '沉稳典范';
+    const shown = prefix + a + '\n\n' + b + '沉稳典范\n\n';
+    const from = prefix.length, to = shown.indexOf('沉稳');
+    const at = source.indexOf(count);
+    assert.equal(core.locateRenderedText(source, shown, from, to), null);
+    assert.deepEqual(core.previewSelection(source, shown, from, to),
+      {start:from, end:source.indexOf('沉稳'), differences:[[at, at + count.length]]});
+  }
+});
+test('only comments inside the selection are highlighted, including adjacent comments', () => {
+  const tag = '<!-- wc -->';
+  const raw = tag + '甲\n' + tag + tag + '\n乙' + tag;
+  const at = tag.length + 2;
+  assert.deepEqual(core.previewSelection(raw, '甲\n\n乙', 0, 4), {
+    start: tag.length, end: raw.length - tag.length, differences:[[at, at + tag.length * 2]],
+  });
+  assert.equal(core.previewSelection(raw + raw, '甲\n\n乙', 0, 4), null);
+});
