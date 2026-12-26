@@ -237,3 +237,29 @@ test('only comments inside the selection are highlighted, including adjacent com
   });
   assert.equal(core.previewSelection(raw + raw, '甲\n\n乙', 0, 4), null);
 });
+
+test('preview uses both endpoints regardless of the hidden format or its length', () => {
+  const left = '今天天气很好。', right = '我准备出门。';
+  for (const hidden of ['任意被隐藏的文本', '<status>心情：晴</status>', '很长的隐藏段落'.repeat(1800)]) {
+    const source = left + '\n\n' + hidden + '\n\n' + right;
+    const shown = left + '\n\n' + right;
+    assert.deepEqual(core.previewSelection(source, shown, 0, shown.length),
+      { start:0, end:source.length, differences:[[left.length+2,source.length-right.length-2]] });
+    assert.equal(core.locateRenderedText(source, shown, 0, shown.length), null);
+  }
+});
+test('preview resolves repeated endpoints with outside context and never chooses a duplicate region', () => {
+  const gap = '藏'.repeat(4800);
+  const raw = '前甲' + gap + '乙后；另甲' + gap + '乙尾';
+  const shown = '前甲乙后；另甲乙尾';
+  assert.deepEqual(core.previewSelection(raw, shown, 6, 8),
+    {start:raw.indexOf('另')+1, end:raw.length-1, differences:[[raw.indexOf('另')+2,raw.length-2]]});
+  assert.equal(core.previewSelection(raw, '甲乙', 0, 2), null);
+});
+test('preview keeps shared middle text between two large hidden blocks', () => {
+  const a = '起始句。', b = '这里仍然是可见的正文。', c = '最后一句。';
+  const gap = '隐'.repeat(6000);
+  const raw = a + gap + b + gap + c;
+  assert.deepEqual(core.previewSelection(raw, a+b+c, 0, (a+b+c).length),
+    {start:0, end:raw.length, differences:[[a.length,a.length+gap.length],[raw.length-c.length-gap.length,raw.length-c.length]]});
+});

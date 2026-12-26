@@ -502,21 +502,22 @@ const server = http.createServer((req, res) => {
           } else await page.click('#tsd-eye');
           assert.equal(await raw.count(), 0);
         }
-        const comment = '<!-- wc: 560/1500 -->';
-        const beforePreview = await page.evaluate(comment => {
-          messages[2].mes = '前甲\n\n' + comment + '\n\n乙后';
-          const area = document.querySelector('.mes[mesid="2"] .mes_text');
-          area.innerHTML = '<p>前甲</p>' + comment + '<p>乙后</p>';
-          area.scrollIntoView({block:'center', behavior:'instant'});
-          selectText('.mes[mesid="2"] .mes_text', 1, 3);
-          return saves;
-        }, comment);
-        await page.click('#tsd-delete');
-        await page.locator('.tsd-raw').waitFor({timeout:3000});
-        assert.equal(await page.evaluate(() => getSelection().toString()), '甲\n\n' + comment + '\n\n乙');
-        assert.deepEqual(await page.locator('.tsd-raw .tsd-source-diff').allTextContents(), [comment]);
-        assert.equal(await page.evaluate(() => saves), beforePreview);
-        await page.click('#tsd-eye');
+        for (const hidden of ['<!-- wc: 560/1500 -->', '未显示的段落'.repeat(800)]) {
+          const beforePreview = await page.evaluate(hidden => {
+            messages[2].mes = '前甲\n\n' + hidden + '\n\n乙后';
+            const area = document.querySelector('.mes[mesid="2"] .mes_text');
+            area.innerHTML = '<p>前甲</p>' + (hidden.startsWith('<!--') ? hidden : '') + '<p>乙后</p>';
+            area.scrollIntoView({block:'center', behavior:'instant'});
+            selectText('.mes[mesid="2"] .mes_text', 1, 3);
+            return saves;
+          }, hidden);
+          await page.click('#tsd-delete');
+          await page.locator('.tsd-raw').waitFor({timeout:3000});
+          assert.equal(await page.evaluate(() => getSelection().toString()), '甲\n\n' + hidden + '\n\n乙');
+          assert.deepEqual(await page.locator('.tsd-raw .tsd-source-diff').allTextContents(), [hidden]);
+          assert.equal(await page.evaluate(() => saves), beforePreview);
+          await page.click('#tsd-eye');
+        }
         await page.evaluate(() => {
           messages[2].mes = '重复重复';
           const area = document.querySelector('.mes[mesid="2"] .mes_text');
