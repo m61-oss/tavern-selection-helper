@@ -485,11 +485,10 @@ const server = http.createServer((req, res) => {
           await raw.waitFor({timeout:3000});
           await page.waitForFunction(() => document.querySelector('#tsd-eye').getAttribute('aria-pressed') === 'true');
           const toast = await page.locator('#tsd-notice').boundingBox();
-          const bar = await page.locator('#tsd-toolbar').boundingBox();
           const screen = page.viewportSize();
-          assert.ok(toast.y > 0 && toast.y + toast.height / 2 < screen.height / 2);
+          assert.ok(Math.abs(toast.y + toast.height / 2 - screen.height / 4) < 2);
           assert.ok(Math.abs(toast.x + toast.width / 2 - screen.width / 2) < 2);
-          assert.ok(toast.y + toast.height <= bar.y || toast.y >= bar.y + bar.height);
+          assert.equal(await page.locator('#tsd-notice').evaluate(el => getComputedStyle(el).pointerEvents), 'none');
           assert.equal(await raw.textContent(), '前甲**乙**丙后');
           assert.deepEqual(await raw.locator('.tsd-source-diff').allTextContents(), ['**', '**']);
           assert.equal(await page.evaluate(() => getSelection().toString()), '甲**乙**丙');

@@ -264,12 +264,7 @@ test('preview keeps shared middle text between two large hidden blocks', () => {
     {start:0, end:raw.length, differences:[[a.length,a.length+gap.length],[raw.length-c.length-gap.length,raw.length-c.length]]});
 });
 
-test('notice rests in the upper quarter of the visible viewport and avoids the selection and controls', () => {
-  const v = {top:100, height:600};
-  const place = obstacles => core.noticeTop(v, 60, 12, 12, obstacles);
-  assert.equal(place([]), 220);
-  const y = place([{top:210,bottom:290}, {top:298,bottom:340}]);
-  assert.ok(y >= 112 && y+60 <= 688);
-  assert.ok(y+60 <= 200 || y >= 350);
-  assert.equal(core.noticeTop({top:20,height:80}, 56, 12, 12, []), 32);
+test('notice stays centered at one quarter of the visual viewport', () => {
+  assert.equal(core.noticeTop({top:100,height:600}, 60, 12, 12), 220);
+  assert.equal(core.noticeTop({top:20,height:80}, 56, 12, 12), 32);
 });
