@@ -15,6 +15,20 @@ module.exports = async function testEndpointSelection(page, kind) {
   const click = async label => {
     await pin.waitFor({timeout:3000});
     assert.equal(await pin.textContent(), label);
+    const layout = await pin.evaluate(button => {
+      const icon = button.querySelector('i'), badge = button.querySelector('.tsd-pin-badge');
+      const box = button.getBoundingClientRect(), glyph = icon.getBoundingClientRect();
+      return {
+        dx: glyph.left + glyph.width / 2 - box.left - box.width / 2,
+        dy: glyph.top + glyph.height / 2 - box.top - box.height / 2,
+        size: getComputedStyle(icon).fontSize,
+        sibling: getComputedStyle(document.querySelector('#tsd-inline-edit i')).fontSize,
+        badge: badge.getBoundingClientRect().height,
+      };
+    });
+    assert.ok(Math.abs(layout.dx) < 0.5 && Math.abs(layout.dy) < 0.5, JSON.stringify(layout));
+    assert.equal(layout.size, layout.sibling);
+    assert.ok(layout.badge > 0 && layout.badge <= 8.5);
     await pin.click({timeout:3000});
   };
   const text = '开始甲乙' + '隔着许多行的文字。'.repeat(100) + '丙丁结束';

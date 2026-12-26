@@ -490,7 +490,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.5.0', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.5.1', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -723,8 +723,8 @@ export function runSelectionHelper(environment) {
     #tsd-toolbar button,#tsd-float{box-sizing:border-box;min-width:0;min-height:0;margin:0;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;color:inherit;font-size:15px;line-height:1;box-shadow:none;text-shadow:none}
     #tsd-toolbar button{border:0;border-radius:4px;background:transparent;touch-action:manipulation}
     #tsd-toolbar #tsd-pin{position:relative}
-    #tsd-pin i{transform:translate(-3px,-3px) rotate(30deg);font-size:14px}
-    #tsd-pin .tsd-pin-badge{position:absolute;right:1px;bottom:1px;font:600 11px/1 system-ui,sans-serif;color:inherit;pointer-events:none}
+    #tsd-pin i{transform:rotate(30deg)}
+    #tsd-pin .tsd-pin-badge{position:absolute;right:1px;bottom:1px;font:500 10px/1 system-ui,sans-serif;transform:scale(.8);transform-origin:bottom right;color:inherit;pointer-events:none}
     #tsd-toolbar button:hover,#tsd-float:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
@@ -1367,6 +1367,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.5.1", [
+      "首尾选取图钉与其他工具栏图标同尺寸居中显示，缩小右下角的「头」「尾」角标。"
+    ]],
     ["v1.5.0", [
       "新增「首尾选取」，默认开启，可在功能开关中关闭。选中文字点图钉「头」，滚动到同一楼层另一处，选中文字点「尾」，即可连成完整选区。",
       "支持向上或向下选取，首尾两段都会保留。点击开头的高亮区域可取消标记。"

@@ -102,14 +102,17 @@ const server = http.createServer((req, res) => {
       assert.equal(await page.locator('#tsd-toolbar').evaluate(el => el.hidden), false, 'an interrupted slash command leaves the toolbar unlocked');
       await page.evaluate(() => window.emit('end'));
       await page.evaluate(() => window.emit('start', 'normal', {}, false));
-      await page.evaluate(() => window.emit('after-commands', 'normal', {}, false));
+      await page.evaluate(() => {
+        document.body.dataset.generating = 'true';
+        window.emit('afterCommands', 'normal', {}, false);
+      });
       await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
       await page.waitForFunction(() => document.querySelector('#tsd-toolbar').hidden);
-      await page.evaluate(() => window.emit('stop'));
+      await page.evaluate(() => { delete document.body.dataset.generating; window.emit('stop'); });
       await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
       await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
       await page.evaluate(() => window.emit('start', 'normal', {}, true));
-      await page.evaluate(() => window.emit('after-commands', 'normal', {}, true));
+      await page.evaluate(() => window.emit('afterCommands', 'normal', {}, true));
       await page.evaluate(() => selectText('.mes[mesid="2"] .mes_text', 0, 5));
       await page.waitForFunction(() => !document.querySelector('#tsd-toolbar').hidden);
       await page.evaluate(() => window.emit('stop'));
