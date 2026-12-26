@@ -465,6 +465,55 @@ const server = http.createServer((req, res) => {
           const result = {unchanged:'甲'+gap+'乙', edit:'丙'+gap+'丁', merge:'甲乙', replace:'测试词条', delete:''};
           assert.equal(await page.evaluate(() => messages[2].mes), '前' + result[action] + '后', action);
         }
+        // Automatic preview must interrupt even an immediate delete.
+        await page.evaluate(() => {
+          const toggle = document.querySelector('#tsd-delete-confirm');
+          toggle.checked = false;
+          toggle.dispatchEvent(new Event('change'));
+        });
+        for (const action of ['delete', 'replace', 'inline-edit']) {
+          const before = await page.evaluate(() => {
+            messages[2].mes = '前甲**乙**丙后';
+            const area = document.querySelector('.mes[mesid="2"] .mes_text');
+            area.innerHTML = '前甲<strong>乙</strong>丙后';
+            area.scrollIntoView({block:'center'});
+            selectText('.mes[mesid="2"] .mes_text', 1, 4);
+            return saves;
+          });
+          await page.click('#tsd-' + action);
+          const raw = page.locator('.tsd-raw');
+          await raw.waitFor({timeout:3000});
+          assert.equal(await raw.textContent(), '前甲**乙**丙后');
+          assert.deepEqual(await raw.locator('.tsd-source-diff').allTextContents(), ['**', '**']);
+          assert.equal(await page.evaluate(() => getSelection().toString()), '甲**乙**丙');
+          assert.equal(await page.evaluate(() => saves), before);
+          assert.equal(await page.locator('#tsd-confirm:visible,#tsd-panel:visible,.tsd-inline-input').count(), 0);
+          if (action === 'inline-edit') {
+            await page.click('#tsd-inline-edit');
+            assert.equal(await page.locator('.tsd-inline-input').textContent(), '甲**乙**丙');
+            await page.click('#tsd-inline-cancel');
+            await page.waitForFunction(() => !document.scrollingElement.style.overflowAnchor);
+            await page.click('#tsd-float');
+          } else if (action === 'delete') {
+            await page.click('#tsd-delete');
+            await page.waitForFunction(() => messages[2].mes === '前后', null, {timeout:3000});
+            assert.equal(await page.evaluate(() => saves), before + 1);
+            await page.click('#tsd-float');
+          } else await page.click('#tsd-eye');
+          assert.equal(await raw.count(), 0);
+        }
+        await page.evaluate(() => {
+          messages[2].mes = '重复重复';
+          const area = document.querySelector('.mes[mesid="2"] .mes_text');
+          area.textContent = '重复';
+          area.scrollIntoView({block:'center', behavior:'instant'});
+          selectText('.mes[mesid="2"] .mes_text', 0, 2);
+        });
+        await page.click('#tsd-delete');
+        assert.equal(await page.locator('.tsd-raw').textContent(), '重复重复');
+        assert.equal(await page.evaluate(() => getSelection().toString()), '');
+        assert.equal(await page.locator('.tsd-source-diff').count(), 0);
+        assert.match(await page.locator('#tsd-notice').textContent(), /重新选择/);
       }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());

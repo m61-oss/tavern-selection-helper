@@ -43,7 +43,27 @@ export function runSelectionHelper(environment) {
     }
     return { start, end };
   }
-  function locateLocal(source, shown, from, to, previewOnly = false) {
+  // Only preview the source interval agreed on by every optimal alignment.
+  // This result must never authorize a write to the message.
+  function previewSelection(source, shown, from, to) {
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= to || to > shown.length) return null;
+    const raw = foldSpacing(source), view = foldSpacing(shown);
+    const left = view.offsets.indexOf(from), right = view.offsets.indexOf(to);
+    if (left < 0 || right < 0) return null;
+    const differences = [];
+    function mark(a, b) {
+      let start = raw.offsets[a], end = raw.offsets[b];
+      if (/[\uDC00-\uDFFF]/.test(source[start])) start--;
+      if (/[\uDC00-\uDFFF]/.test(source[end])) end++;
+      const last = differences.at(-1);
+      if (last && last[1] >= start) last[1] = end;
+      else differences.push([start, end]);
+    }
+    const result = locateContext(raw.folded, view.folded, left, right, true, false, mark);
+    if (!result) return null;
+    return { start: raw.offsets[result.start], end: raw.offsets[result.end], differences };
+  }
+  function locateLocal(source, shown, from, to, previewOnly = false, mark) {
     function unique(text, part) {
       const at = text.indexOf(part);
       return at >= 0 && text.indexOf(part, at + 1) < 0 ? at : -1;
@@ -77,10 +97,11 @@ export function runSelectionHelper(environment) {
     if (!left || !right || left.end > right.at) return null;
     const raw = source.slice(left.at, right.end), display = shown.slice(left.a, right.b);
     if ((raw.length + 1) * (display.length + 1) > 2000000) return null;
-    const result = locateContext(raw, display, from - left.a, to - left.a, previewOnly);
+    const result = locateContext(raw, display, from - left.a, to - left.a, previewOnly, false,
+      mark && ((start, end) => mark(left.at + start, left.at + end)));
     return result ? { start: left.at + result.start, end: left.at + result.end } : null;
   }
-  function locateContext(source, shown, from, to, previewOnly = false, alignmentOnly = false) {
+  function locateContext(source, shown, from, to, previewOnly = false, alignmentOnly = false, mark) {
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > shown.length || from >= to) return null;
     if (source === shown) return { start: from, end: to };
     if (!previewOnly && !alignmentOnly) {
@@ -134,7 +155,7 @@ export function runSelectionHelper(environment) {
     }
     const n = source.length, m = shown.length, width = m + 1;
     // Bound the matrix, not the message: long messages use local context.
-    if ((n + 1) * width > 2000000) return locateLocal(source, shown, from, to, previewOnly);
+    if ((n + 1) * width > 2000000) return locateLocal(source, shown, from, to, previewOnly, mark);
     const replacementCost = previewOnly ? 1 : 2;
     const costs = new Uint32Array((n + 1) * width);
     for (let j = 0; j <= m; j++) costs[j] = j;
@@ -176,6 +197,14 @@ export function runSelectionHelper(environment) {
     const start = positions[0];
     if (start < 0 || positions.some((p, j) => previewOnly ? p < 0 || (j > 0 && p <= positions[j - 1]) : p !== start + j)) return null;
     const end = positions[positions.length - 1] + 1;
+    if (previewOnly && mark) {
+      let cursor = start;
+      positions.forEach((at, j) => {
+        for (; cursor < at; cursor++) if (!spacing.test(source[cursor])) mark(cursor, cursor + 1);
+        if (source[at] !== shown[from + j] && !spacing.test(source[at])) mark(at, at + 1);
+        cursor = at + 1;
+      });
+    }
     if (!previewOnly && source.slice(start, end) !== shown.slice(from, to)) return null;
     try { deleteSlice(source, start, end); } catch { return null; }
     return { start, end };
@@ -350,7 +379,7 @@ export function runSelectionHelper(environment) {
     return [oldParts, newParts];
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { canMap, inlineSpacing, locateRenderedText, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, nativeButtonGroupVisible, toolbarObstacleEligible, historyPair, historyDiff };
+    module.exports = { canMap, previewSelection, inlineSpacing, locateRenderedText, locateContext, locateFrameSelection, deleteSlice, sameSnapshot, clampPoint, selectionToolbarGap, nativeButtonGroupVisible, toolbarObstacleEligible, historyPair, historyDiff };
     return;
   }
   const host = window.parent;
@@ -372,7 +401,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.12', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.4.13', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -609,6 +638,8 @@ export function runSelectionHelper(environment) {
     #tsd-float{color:var(--SmartThemeBodyColor,#eee);background:transparent;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 45%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
     .captured-balls-container > #tsd-float{width:var(--tsd-captured-size,28px);height:var(--tsd-captured-size,28px)}
     #tsd-delete{color:inherit}
+    .tsd-raw .tsd-source-diff,.tsd-raw .tsd-source-diff::selection{background-color:#ffb454!important;color:#301900!important}
+    .tsd-raw .tsd-source-diff{text-decoration:underline solid #c55b00 2px;text-underline-offset:2px}
     .tsd-raw{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal;user-select:text!important;-webkit-user-select:text!important;font:inherit;line-height:inherit;min-height:1.5em}
     #chat > .mes:not(.smallSysMes) .tsd-raw{grid-column:1 / -1!important;min-width:0}
     .tsd-source-hidden{display:none!important}
@@ -1241,6 +1272,10 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.4.13", [
+      "删除、替换或编辑时若无法准确定位，自动打开原文，保留可确定的选区并用橙色标出差异。",
+      "自动切换只供核对，不会直接修改消息。位置不唯一时请重新选择。"
+    ]],
     ["v1.4.12", [
       "修复正常模式跨段落编辑时，选区前后的文字被挤到独立行的问题。",
       "编辑时隐藏原文多余的空白，保存时自动保留未改动的段落间隔。"
@@ -2084,12 +2119,10 @@ export function runSelectionHelper(environment) {
   function stopHorizontalNavigation(event) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.stopPropagation();
   }
-  let mappingReason = '';
   function locateSource(area, range, text) {
-    mappingReason = '';
     return area.classList.contains('tsd-raw') ? locateStructured(area, range, text) : locateRenderedContext(area, range, text);
   }
-  function locateRenderedContext(area, range, text, previewOnly = false) {
+  function locateRenderedContext(area, range, text, mode = 'edit') {
     if (!area.contains(range.startContainer) || !area.contains(range.endContainer) || area.classList.contains('tsd-raw')) return null;
     let shown = '';
     const boundaries = new WeakMap(), textPoints = new WeakMap();
@@ -2141,13 +2174,14 @@ export function runSelectionHelper(environment) {
     try {
       walk(area);
       const from = boundary(range.startContainer, range.startOffset), to = boundary(range.endContainer, range.endOffset);
+      if (mode === 'differences') return previewSelection(text, shown, from, to);
+      const previewOnly = mode === 'preview';
       const strict = previewOnly || area.ownerDocument !== doc ||
         Array.from(area.querySelectorAll('pre,code')).some(node => range.intersectsNode(node));
       const located = strict ? locateContext(text, shown, from, to, previewOnly)
         : locateRenderedText(text, shown, from, to);
-      if (!located) mappingReason = '选区与原文不一致，或附近文字不足以确定唯一位置';
       return located ? { ...located, shown, from, to } : null;
-    } catch (e) { mappingReason = e.message; return null; }
+    } catch { return null; }
   }
   function locateStructured(area, range, text) {
     if (!area.contains(range.startContainer) || !area.contains(range.endContainer)) return null;
@@ -2588,10 +2622,17 @@ export function runSelectionHelper(environment) {
     const p = captureSelection();
     if (!p || blocked()) return null;
     if (!sameSnapshot(p, snapshot(p.id))) { notify('消息已变化，请重新选择。'); schedule(); return null; }
+    if (!frameCaptureCurrent(p) || !p.area.isConnected || p.range.toString() !== p.selected) {
+      notify('选中文字已变化，请重新选择。'); return null;
+    }
+    if (!p.mapped && !rawViews.has(p.id)) {
+      const location = locateRenderedContext(p.frameArea || p.area, p.range, p.text, 'differences');
+      openRawSelection(p, location, true);
+      return null;
+    }
     const located = locateCaptured(p);
-    if (!p.mapped || !frameCaptureCurrent(p) || p.range.toString() !== p.selected || !located || located.start !== p.start || located.end !== p.end) {
-      const reason = p.range.toString() !== p.selected ? '选中文字已变化' : mappingReason || '选区定位已变化';
-      notify(`无法准确定位原文（${reason}），请点眼睛查看原文后重新选择。`); return null;
+    if (!p.mapped || !located || located.start !== p.start || located.end !== p.end) {
+      notify('选区定位已变化，请重新选择。'); return null;
     }
     try { deleteSlice(p.text, p.start, p.end); } catch { notify('无法安全定位选区，请重新选择。'); return null; }
     if (!p.frameSelection && located.shown != null &&
@@ -3062,12 +3103,44 @@ export function runSelectionHelper(environment) {
     const p = captureSelection();
     if (!p || blocked() || !sameSnapshot(p, snapshot(p.id)) || !frameCaptureCurrent(p)) { notify('消息已变化，请重新选择。'); schedule(); return; }
     if (rawViews.get(p.id)?.preview) { restoreRaw(p.id, true); schedule(); return; }
-    const location = locateCaptured(p) || (!p.frameSelection && locateRenderedContext(p.area, p.range, p.text, true));
+    const location = locateCaptured(p) || (!p.frameSelection && locateRenderedContext(p.area, p.range, p.text, 'preview'));
+    openRawSelection(p, location);
+  });
+  function rawSelectionRange(text, location) {
+    const { start, end, differences = [] } = location;
+    const range = doc.createRange();
+    if (!differences.length) {
+      range.setStart(text.firstChild, start); range.setEnd(text.firstChild, end);
+      return range;
+    }
+    // Only decorate the temporary preview. The native selection and all
+    // subsequent edits still see the exact, contiguous source text.
+    const source = text.textContent;
+    const fragment = doc.createDocumentFragment();
+    let cursor = 0, first, last;
+    function append(stop, highlight) {
+      if (stop <= cursor) return;
+      const node = doc.createTextNode(source.slice(cursor, stop));
+      if (highlight) {
+        const span = doc.createElement('span'); span.className = 'tsd-source-diff';
+        span.append(node); fragment.append(span);
+      } else fragment.append(node);
+      if (cursor <= start && start < stop) first = [node, start - cursor];
+      if (cursor < end && end <= stop) last = [node, end - cursor];
+      cursor = stop;
+    }
+    for (const [a, b] of differences) { append(a, false); append(b, true); }
+    append(source.length, false);
+    text.replaceChildren(fragment);
+    range.setStart(...first); range.setEnd(...last);
+    return range;
+  }
+  function openRawSelection(p, location, automatic = false) {
+    const readingPosition = location ? null : captureReadingPosition();
     restoreRaw();
     const text = showRaw(p);
     if (location && text.firstChild) {
-      const range = doc.createRange();
-      range.setStart(text.firstChild, location.start); range.setEnd(text.firstChild, location.end);
+      const range = rawSelectionRange(text, location);
       const selection = host.getSelection(); selection.removeAllRanges(); selection.addRange(range);
       const v = viewport();
       // Scroll the nearest scrollable chat container as well as outer containers.
@@ -3079,9 +3152,15 @@ export function runSelectionHelper(environment) {
       }
       const selected = range.getBoundingClientRect();
       if (selected.top < v.top || selected.bottom > v.top + v.height) host.scrollBy(0, selected.top - v.top - v.height / 2);
-    } else notify('已打开原文，但无法唯一确定原选区的位置，请重新选择。');
+      if (automatic) notify(location.differences.length
+        ? '已切换至原文，橙色标出差异。请核对选区后再次操作。'
+        : '已切换至原文，请核对选区后再次操作。');
+    } else {
+      preserveReadingPosition(readingPosition);
+      notify('已打开原文，无法确定原选区的位置，请重新选择。');
+    }
     schedule();
-  });
+  }
   listen(trash, 'click', () => {
     if (!config.deleteEnabled) return;
     const p = captureEditableSelection();

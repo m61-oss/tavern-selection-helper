@@ -196,3 +196,21 @@ test('edits far apart retain the intervening original paragraph gap', () => {
   const edit = core.inlineSpacing('甲' + middle + '\n \n乙', '甲' + middle + '\n\n乙');
   assert.equal(edit.read('丙' + middle + '\n丁'), '丙' + middle + '\n \n丁');
 });
+
+test('automatic preview marks only hidden or changed source characters', () => {
+  const source = '前甲**乙**丙后';
+  const loc = core.previewSelection(source, '前甲乙丙后', 1, 4);
+  assert.deepEqual(loc, { start:1, end:8, differences:[[2,4],[5,7]] });
+  assert.deepEqual(core.previewSelection('前甲旧丙后', '前甲新丙后', 1, 4),
+    { start:1, end:4, differences:[[2,3]] });
+  assert.equal(core.previewSelection('重复重复', '重复', 0, 2), null);
+  assert.equal(core.locateRenderedText(source, '前甲乙丙后', 1, 4), null);
+});
+test('preview skips spacing differences and maps long local context back to full offsets', () => {
+  const prefix = '起'.repeat(1800) + '独一无二的开头有十二个字符。';
+  const tail = '后文足够长以作为唯一的右侧参照。';
+  const a = '甲\n \n乙**丙**丁', b = '甲\n\n乙丙丁';
+  const loc = core.previewSelection(prefix+a+tail, prefix+b+tail, prefix.length, prefix.length+b.length);
+  assert.deepEqual(loc, { start:prefix.length, end:prefix.length+a.length,
+    differences:[[prefix.length+5,prefix.length+7],[prefix.length+8,prefix.length+10]] });
+});
