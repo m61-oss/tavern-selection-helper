@@ -499,7 +499,25 @@ const server = http.createServer((req, res) => {
             await page.waitForFunction(() => messages[2].mes === '前后', null, {timeout:3000});
             assert.equal(await page.evaluate(() => saves), before + 1);
             await page.click('#tsd-float');
-          } else await page.click('#tsd-eye');
+          } else {
+            const diff = raw.locator('.tsd-source-diff').first();
+            const style = await diff.evaluate(el => ({
+              background: getComputedStyle(el).backgroundColor,
+              line: getComputedStyle(el).textDecorationLine,
+              selected: getComputedStyle(el, '::selection').backgroundColor,
+            }));
+            assert.equal(style.background, 'rgba(0, 0, 0, 0)');
+            assert.equal(style.line, 'none');
+            assert.match(style.selected, /^rgba\(.+, 0\.[234]\d*\)$/);
+            await page.evaluate(() => selectText('.tsd-raw', 1, 3));
+            assert.equal(await page.evaluate(() => getSelection().toString()), '甲*');
+            await page.evaluate(() => getSelection().removeAllRanges());
+            await page.waitForFunction(() => !document.querySelector('.tsd-source-diff'), null, {timeout:3000});
+            assert.equal(await raw.textContent(), '前甲**乙**丙后');
+            await page.evaluate(() => selectText('.tsd-raw', 1, 8));
+            assert.equal(await raw.locator('.tsd-source-diff').count(), 0);
+            await page.click('#tsd-eye');
+          }
           assert.equal(await raw.count(), 0);
         }
         for (const hidden of ['<!-- wc: 560/1500 -->', '未显示的段落'.repeat(800)]) {
