@@ -490,7 +490,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.4.20', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.5.0', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -607,6 +607,7 @@ export function runSelectionHelper(environment) {
   config = config && typeof config === 'object' ? config : {};
   config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
     iosSelectionAvoidance: config.iosSelectionAvoidance === true,
+    pinEnabled: config.pinEnabled !== false, pinHintSeen: config.pinHintSeen === true,
     maskEnabled: config.maskEnabled !== false,
     maskStyle: maskStyles.some(s => s.id === config.maskStyle) ? config.maskStyle : 'classic',
     maskStrength: Number.isFinite(config.maskStrength) ? Math.round(Math.max(0, Math.min(100, config.maskStrength))) : 65,
@@ -721,6 +722,9 @@ export function runSelectionHelper(environment) {
     #tsd-toolbar{display:flex;border-radius:6px;padding:0;gap:4px}
     #tsd-toolbar button,#tsd-float{box-sizing:border-box;min-width:0;min-height:0;margin:0;width:30px;height:30px;padding:0;display:grid;place-items:center;cursor:pointer;color:inherit;font-size:15px;line-height:1;box-shadow:none;text-shadow:none}
     #tsd-toolbar button{border:0;border-radius:4px;background:transparent;touch-action:manipulation}
+    #tsd-toolbar #tsd-pin{position:relative}
+    #tsd-pin i{transform:translate(-3px,-3px) rotate(30deg);font-size:14px}
+    #tsd-pin .tsd-pin-badge{position:absolute;right:1px;bottom:1px;font:600 11px/1 system-ui,sans-serif;color:inherit;pointer-events:none}
     #tsd-toolbar button:hover,#tsd-float:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
@@ -976,6 +980,8 @@ export function runSelectionHelper(environment) {
   const replace = iconButton('tsd-replace', '替换选中文字', 'fa-right-left', toolbar);
   const pencil = iconButton('tsd-inline-edit', '编辑选中文字', 'fa-pen', toolbar);
   const maskButton = iconButton('tsd-mask', '模糊打码', 'fa-smog', toolbar);
+  const pin = iconButton('tsd-pin', '首尾选取', 'fa-thumbtack', toolbar);
+  const pinBadge = make('span', '', pin); pinBadge.className = 'tsd-pin-badge'; pinBadge.setAttribute('aria-hidden', 'true');
   const diagnosticButton = iconButton('tsd-iframe-diagnostic', '复制 iframe 诊断信息', 'fa-bug', toolbar);
   const clearMasksButton = iconButton('tsd-clear-masks', '清除全部打码', 'fa-eraser', toolbar);
   const editOrigin = doc.createElement('span'); editOrigin.id = 'tsd-edit-origin';
@@ -1033,6 +1039,7 @@ export function runSelectionHelper(environment) {
   const deleteConfirmToggle = featureToggle('tsd-delete-confirm', '删除前确认', config.deleteConfirm, 'fa-circle-check');
   const replaceToggle = featureToggle('tsd-enable-replace', '替换', config.replaceEnabled, 'fa-right-left');
   const inlineEditToggle = featureToggle('tsd-enable-edit', '编辑', config.editEnabled, 'fa-pen');
+  const pinToggle = featureToggle('tsd-enable-pin', '首尾选取', config.pinEnabled, 'fa-thumbtack');
   const persistentEyeToggle = featureToggle('tsd-persistent-eye', '小眼睛悬浮球常驻', config.persistentEye, 'fa-eye');
   const iosAvoidanceToggle = featureToggle('tsd-ios-selection-avoidance', '选区工具栏留空', config.iosSelectionAvoidance, 'fa-arrows-up-down');
   const maskToggle = featureToggle('tsd-enable-mask', '打码', config.maskEnabled, 'fa-smog');
@@ -1360,6 +1367,10 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.5.0", [
+      "新增「首尾选取」，默认开启，可在功能开关中关闭。选中文字点图钉「头」，滚动到同一楼层另一处，选中文字点「尾」，即可连成完整选区。",
+      "支持向上或向下选取，首尾两段都会保留。点击开头的高亮区域可取消标记。"
+    ]],
     ["v1.4.20", [
       "切回正文时，如果选区首行已经滚出屏幕，会优先对齐仍可见的末行。",
       "修复重复文字中夹有隐藏内容时，可能误改另一处相同文字的问题。",
@@ -1707,6 +1718,7 @@ export function runSelectionHelper(environment) {
     deleteToggle.checked = config.deleteEnabled; replaceToggle.checked = config.replaceEnabled;
     deleteConfirmToggle.checked = config.deleteConfirm;
     inlineEditToggle.checked = config.editEnabled;
+    pinToggle.checked = config.pinEnabled;
     persistentEyeToggle.checked = config.persistentEye;
     iosAvoidanceToggle.checked = config.iosSelectionAvoidance;
     layoutOverlays();
@@ -1744,6 +1756,11 @@ export function runSelectionHelper(environment) {
   }
   listen(deleteToggle, 'change', () => { config.deleteEnabled = deleteToggle.checked; saveConfig(); });
   listen(deleteConfirmToggle, 'change', () => { config.deleteConfirm = deleteConfirmToggle.checked; saveConfig(); });
+  listen(pinToggle, 'change', () => {
+    config.pinEnabled = pinToggle.checked;
+    if (!config.pinEnabled) cancelPin();
+    saveConfig(); schedule();
+  });
   listen(maskToggle, 'change', () => {
     config.maskEnabled = maskToggle.checked;
     if (!config.maskEnabled) removeMasks();
@@ -2545,6 +2562,93 @@ export function runSelectionHelper(environment) {
     }
     renderMaskLayers(); schedule();
   }
+  const pinHint = '已设为开头，再次点击高亮区域可取消标记。';
+  const pinCSS = '::highlight(tsd-head){background-color:color-mix(in srgb,var(--SmartThemeQuoteColor,#80bfa5) 34%,transparent)}';
+  style.textContent += pinCSS;
+  let head = null;
+  function updatePin() {
+    pinBadge.textContent = head ? '尾' : '头';
+    pin.title = head ? '设为末尾，连接首尾选区' : '首尾选取：设为开头';
+    pin.setAttribute('aria-label', pin.title);
+  }
+  updatePin();
+  function cancelPin() {
+    if (!head) return;
+    head.registry?.delete('tsd-head');
+    head.layer?.remove();
+    head = null;
+    if (notice.textContent === pinHint) { notice.hidden = true; host.clearTimeout(noticeTimer); }
+    updatePin();
+  }
+  // Older WebViews have no Custom Highlight API. Paint a non-interactive
+  // overlay there, keeping the original text nodes and saved Range intact.
+  function paintPin() {
+    if (!head?.layer) return;
+    const { layer, range, owner } = head;
+    const fragment = doc.createDocumentFragment();
+    for (const r of range.getClientRects()) {
+      if (!r.width || !r.height) continue;
+      const box = owner.createElement('span');
+      box.style.cssText = 'position:fixed;pointer-events:none;background:color-mix(in srgb,var(--SmartThemeQuoteColor,#80bfa5) 34%,transparent);';
+      Object.assign(box.style, { left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px' });
+      fragment.append(box);
+    }
+    layer.replaceChildren(fragment);
+  }
+  function cancelMarkedText(event) {
+    if (!head || event.currentTarget !== head.owner || !head.area.contains(event.target)) return;
+    if (![...head.range.getClientRects()].some(r => event.clientX >= r.left && event.clientX <= r.right &&
+        event.clientY >= r.top && event.clientY <= r.bottom)) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    cancelPin(); schedule();
+  }
+  listen(doc, 'click', cancelMarkedText, true);
+  listen(toolbar, 'click', e => { if (!pin.contains(e.target)) cancelPin(); }, true);
+  listen(pin, 'click', () => {
+    if (!config.pinEnabled || blocked() || inlineEdit || pending || panelMode) return;
+    const current = readSelection();
+    if (!current || current.maskOnly || !current.range.toString().trim()) return;
+    const { id, area, range } = current, owner = area.ownerDocument;
+    const snap = snapshot(id);
+    const rawView = rawViews.get(id);
+    if (!snap || snap.editing || (rawView && !sameSnapshot(rawView.snap, snap))) {
+      cancelPin(); notify('消息已变化，请重新选择。'); return;
+    }
+    if (!head) {
+      const win = owner.defaultView;
+      head = { id, area, owner, range, snap, text:range.toString() };
+      if (win.CSS?.highlights && win.Highlight) {
+        head.registry = win.CSS.highlights;
+        head.registry.set('tsd-head', new win.Highlight(range));
+      } else {
+        head.layer = owner.createElement('div');
+        head.layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147482900';
+        owner.body.append(head.layer); paintPin();
+      }
+      clearSelection(); toolbar.hidden = true; updatePin();
+      if (!config.pinHintSeen) {
+        config.pinHintSeen = true;
+        if (saveConfig()) notify(pinHint);
+      }
+      schedule(); return;
+    }
+    const start = head.range;
+    if (head.area !== area || !sameSnapshot(head.snap, snap) || !area.contains(start.commonAncestorContainer) ||
+        start.collapsed || start.toString() !== head.text) {
+      cancelPin(); notify('开头标记已失效，请重新选择。'); schedule(); return;
+    }
+    // Union both complete ranges, including overlap and reverse selection.
+    const reverse = range.compareBoundaryPoints(host.Range.START_TO_START, start) < 0;
+    const first = reverse ? range : start;
+    const last = range.compareBoundaryPoints(host.Range.END_TO_END, start) > 0 ? range : start;
+    const selection = owner.getSelection();
+    endpointMemory = null;
+    cancelPin();
+    if (reverse) selection.setBaseAndExtent(last.endContainer, last.endOffset, first.startContainer, first.startOffset);
+    else selection.setBaseAndExtent(first.startContainer, first.startOffset, last.endContainer, last.endOffset);
+    selectionDocument = owner;
+    schedule();
+  });
   function maskClick(event) {
     const span = event.target.closest?.('.tsd-mask'), group = masks.get(span);
     if (!group || !span.ownerDocument.getSelection()?.isCollapsed) return;
@@ -2572,7 +2676,7 @@ export function runSelectionHelper(environment) {
           if (!child?.body || found.has(child)) continue;
           found.add(child);
           if (!frameDocuments.has(child)) {
-            const css = child.createElement('style'); css.id = 'tsd-mask-style'; css.textContent = maskCSS; child.head.append(css);
+            const css = child.createElement('style'); css.id = 'tsd-mask-style'; css.textContent = maskCSS + pinCSS; child.head.append(css);
             const selected = () => {
               const selection = child.getSelection();
               if (selection && !selection.isCollapsed && selection.rangeCount) selectionDocument = child;
@@ -2581,10 +2685,12 @@ export function runSelectionHelper(environment) {
             };
             const scrolled = () => schedule();
             child.addEventListener('selectionchange', selected);
+            child.addEventListener('click', cancelMarkedText, true);
             child.addEventListener('click', maskClick, true);
             child.addEventListener('scroll', scrolled, true);
             child.defaultView.addEventListener('resize', scrolled);
             frameDocuments.set(child, () => {
+              child.removeEventListener('click', cancelMarkedText, true);
               child.removeEventListener('selectionchange', selected); child.removeEventListener('click', maskClick, true);
               child.removeEventListener('scroll', scrolled, true); child.defaultView?.removeEventListener('resize', scrolled); css.remove();
             });
@@ -2595,6 +2701,7 @@ export function runSelectionHelper(environment) {
     }
     scan(doc);
     for (const [owner, release] of frameDocuments) if (!found.has(owner)) {
+      if (head?.owner === owner) cancelPin();
       release(); frameDocuments.delete(owner);
       if (selectionDocument === owner) selectionDocument = doc;
     }
@@ -2826,6 +2933,7 @@ export function runSelectionHelper(environment) {
     removeMasks();
     const views = id === undefined ? [...rawViews.values()] : [rawViews.get(id)].filter(Boolean);
     if (!views.length) return;
+    cancelPin();
     const line = returnPosition && views.length === 1 && returnLine(views[0]);
     const readingPosition = returnPosition && !line ? captureReadingPosition() : null;
     for (const view of views) {
@@ -2837,6 +2945,7 @@ export function runSelectionHelper(environment) {
     else preserveReadingPosition(readingPosition);
   }
   function showRaw(p) {
+    cancelPin();
     removeMasks();
     const source = p.area;
     const text = doc.createElement('div'); text.className = 'tsd-raw'; text.textContent = p.text;
@@ -2947,7 +3056,7 @@ export function runSelectionHelper(environment) {
     if (busy) return;
     pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule();
   }
-  function reset() { if (editPosition && (context().getCurrentChatId?.() ?? context().chatId) !== editPosition.contextId) releaseEditPosition(); removeMasks(); cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
+  function reset() { cancelPin(); if (editPosition && (context().getCurrentChatId?.() ?? context().chatId) !== editPosition.contextId) releaseEditPosition(); removeMasks(); cancelInlineEdit(); restoreRaw(); clearSelection(); pending = null; overlay.hidden = panel.hidden = true; panelMode = null; toolbar.hidden = floating.hidden = true; schedule(); }
   let avoidanceTimer = 0, generationCheckTimer = 0;
   function placeToolbar(preferred, v, element = toolbar, selectedRects = []) {
     const bounds = element.getBoundingClientRect(), width = bounds.width, height = bounds.height;
@@ -3037,7 +3146,11 @@ export function runSelectionHelper(environment) {
       }
       const maskSelection = readMaskSelection();
       picked = selectionDocument === doc ? readSelection() || maskSelection : maskSelection;
+      if (head && (!head.area.isConnected || head.range.collapsed ||
+          (picked && (picked.area !== head.area || picked.id !== head.id)))) cancelPin();
+      paintPin();
       const maskOnly = !!picked?.maskOnly;
+      pin.hidden = !config.pinEnabled || maskOnly;
       eye.hidden = config.persistentEye || maskOnly;
       trash.hidden = !config.deleteEnabled || maskOnly;
       replace.hidden = !config.replaceEnabled || maskOnly;
@@ -3046,7 +3159,7 @@ export function runSelectionHelper(environment) {
       maskButton.hidden = !maskSelection || !config.maskEnabled;
       clearMasksButton.hidden = !masks.size;
       hiddenReason = picked ? '显示' : '选区不在可操作正文'; updateError = null;
-      toolbar.hidden = !picked || [eye, trash, replace, pencil, maskButton, clearMasksButton].every(button => button.hidden);
+      toolbar.hidden = !picked || [eye, trash, replace, pencil, pin, maskButton, clearMasksButton].every(button => button.hidden);
       const s = host.getSelection();
       const hasSelection = s && !s.isCollapsed && s.rangeCount > 0;
       const target = config.persistentEye ? visibleFloor() : null;
@@ -3063,7 +3176,7 @@ export function runSelectionHelper(environment) {
         const v = viewport();
         // A long revealed passage may put the tail several screens away.
         // Keep the toolbar by the visible start instead of scrolling to it.
-        if (isRaw && rect && rect.top > v.top + v.height) rect = visibleLine(picked.range, false) || rect;
+        if (rect && rect.top > v.top + v.height) rect = visibleLine(picked.range, false) || rect;
         if (rect && (rect.bottom < v.top || rect.top > v.top + v.height)) { hiddenReason = '选区末尾在屏幕外'; toolbar.hidden = true; }
         if (!toolbar.hidden && rect) {
         const height = toolbar.getBoundingClientRect().height;
@@ -3459,7 +3572,7 @@ export function runSelectionHelper(environment) {
   for (const name of ['CHAT_CHANGED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_EDITED', 'MESSAGE_UPDATED']) onEvent(name, reset);
   function cleanup() {
     if (disposed) return;
-    removeMasks(); host.clearInterval(frameScanTimer);
+    cancelPin(); removeMasks(); host.clearInterval(frameScanTimer);
     for (const { svg } of maskLayers.values()) svg.remove(); maskLayers.clear();
     for (const release of frameDocuments.values()) release(); frameDocuments.clear();
     releaseEditPosition(); cancelInlineEdit(); editOrigin.remove();

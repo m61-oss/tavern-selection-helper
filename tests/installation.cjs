@@ -636,6 +636,8 @@ const server = http.createServer((req, res) => {
         assert.equal(await page.evaluate(() => getSelection().toString()), '');
         assert.equal(await page.locator('.tsd-source-diff').count(), 0);
         assert.match(await page.locator('#tsd-notice').textContent(), /重新选择/);
+        await page.click('#tsd-float');
+        await require('./endpoint-selection.cjs')(page, expected);
       }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
