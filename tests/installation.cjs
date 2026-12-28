@@ -14,7 +14,7 @@ const fixture = fs.readFileSync(path.join(__dirname, 'fixture.html'), 'utf8');
 const server = http.createServer((req, res) => {
   if (process.env.QRA_REFERENCE && req.url.startsWith('/qr-reference/')) {
     const name = req.url.slice('/qr-reference/'.length);
-    if (!['whitelist.js', 'api.js', 'constants.js', 'logger.js', 'style.css'].includes(name)) { res.statusCode = 404; return res.end(); }
+    if (!['whitelist.js', 'api.js', 'constants.js', 'logger.js', 'compat-twintail.js', 'jsr-utils.js', 'style.css'].includes(name)) { res.statusCode = 404; return res.end(); }
     res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css' : 'text/javascript');
     return res.end(fs.readFileSync(path.join(process.env.QRA_REFERENCE, name)));
   }
@@ -64,7 +64,9 @@ const server = http.createServer((req, res) => {
         });
         document.body.insertAdjacentHTML('beforeend', '<div id="extensions_settings2"></div><button id="extensions_details"></button>');
         document.body.insertAdjacentHTML('beforeend', '<form id="send_form"></form>');
-        window.appendInexistentScriptButtons = () => {};
+        window.buttons = [{ name: '其他按钮', visible: true }, { name: '选中文字助手设置', visible: true }];
+        window.updateScriptButtonsWith = fn => window.buttons = fn(window.buttons);
+        window.appendInexistentScriptButtons = rows => buttons.push(...rows.filter(row => !buttons.some(b => b.name === row.name)));
         window.getButtonEvent = name => name;
         window.eventOn = (_, fn) => { window.openSettings = fn; return { stop() {} }; };
         if (nativeOnly) delete window.TavernHelper;
@@ -173,6 +175,33 @@ const server = http.createServer((req, res) => {
       }
       if (expected === 'extension') await page.locator('#m61-selection-helper-settings').click();
       else await page.evaluate(() => openSettings());
+      const qr = page.locator('#tsd-qr-enabled');
+      assert.equal(await qr.count(), 1);
+      assert.equal(await qr.isChecked(), true);
+      await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div id="extensionsMenu"><span>其他入口</span></div>'));
+      const wand = page.locator('#m61-selection-helper-wand');
+      await wand.waitFor({ state: 'attached' });
+      await qr.uncheck();
+      assert.equal(await page.evaluate(() => persistedSettings.m61SelectionHelper.qrEnabled), false);
+      assert.equal(await page.locator('#m61-selection-helper-settings').count(), 0);
+      if (expected === 'extension') {
+        assert.equal(await page.evaluate(() => qrAssistantExtensionApi.length), 0);
+        assert.equal(await page.locator('[data-fixture="combined"] button').count(), 1);
+      } else {
+        assert.deepEqual(await page.evaluate(() => buttons.filter(b => b.visible).map(b => b.name)), ['其他按钮']);
+      }
+      await page.click('#tsd-panel-close');
+      await page.evaluate(() => document.getElementById('extensionsMenu').outerHTML = '<div id="extensions_menu"></div>');
+      await wand.click();
+      assert.equal(await page.locator('#extensions_menu').isVisible(), false);
+      assert.equal(await qr.isChecked(), false);
+      await qr.check();
+      if (expected === 'extension') {
+        assert.equal(await page.locator('#m61-selection-helper-settings').count(), 1);
+        assert.equal(await page.evaluate(() => qrAssistantExtensionApi.length), 1);
+      } else {
+        assert.deepEqual(await page.evaluate(() => buttons.filter(b => b.visible).map(b => b.name)), ['其他按钮', '选中文字助手设置']);
+      }
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留分组'));
       assert.ok((await page.locator('#tsd-panel-dialog').textContent()).includes('保留短语'));
       await page.locator('#tsd-panel-version').click();
@@ -675,11 +704,34 @@ const server = http.createServer((req, res) => {
         await page.click('#tsd-float');
         await require('./endpoint-selection.cjs')(page, expected);
       }
+      if (order === 'script' || order === 'extension') {
+        await page.evaluate(() => {
+          document.querySelector('#extensions_menu').style.display = '';
+          if (window.qrAssistantExtensionApi) {
+            persistedSettings.quickReplyV2.isCombined = true;
+            document.getElementById('qr--bar').remove();
+          }
+        });
+        if (order === 'extension') await page.waitForFunction(() => document.querySelector('#qr--bar #m61-selection-helper-settings'));
+        await wand.click();
+        await qr.uncheck();
+        if (order === 'extension') assert.equal(await page.locator('#qr--bar').count(), 0);
+        await page.evaluate(() => __tavernSelectionDeleteV1());
+        if (order === 'script') await page.addScriptTag({ content: source });
+        else await page.evaluate(() => import('/scripts/extensions/third-party/fixture/src/extension-entry.mjs?restart'));
+        await page.evaluate(() => { document.querySelector('#extensions_menu').style.display = ''; });
+        await wand.press('Enter');
+        assert.equal(await qr.isChecked(), false);
+        assert.equal(await page.locator('#m61-selection-helper-settings').count(), 0);
+        if (order === 'script') assert.equal(await page.evaluate(() => buttons.find(b => b.name === '选中文字助手设置').visible), false);
+        await qr.check();
+      }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
       assert.equal(await page.locator('#tsd-toolbar').count(), 0);
       assert.equal(await page.locator('#m61-selection-helper-settings').count(), 0);
       if (expected === 'extension') assert.equal(await page.evaluate(() => qrAssistantExtensionApi.length), 0);
+      assert.equal(await page.locator('#m61-selection-helper-wand').count(), 0);
       await page.close();
       console.log(`PASS ${order}: shared settings, single instance, deletion/save, cleanup${expected === 'extension' ? ', in-panel native update' : ''}`);
     }

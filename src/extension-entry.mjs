@@ -35,7 +35,13 @@ runSelectionHelper({
     const registry = window.qrAssistantExtensionApi ||= [];
     const registration = { dom_id: group.id, group_name: '选中文字助手', button_name: '选中文字助手设置' };
     registry.push(registration);
-    let fallback = null;
+    let fallback = null, ownedHolder = null;
+    function removeEmptyHolder() {
+      if (ownedHolder && !ownedHolder.childNodes.length) {
+        ownedHolder.remove();
+        ownedHolder = null;
+      }
+    }
     const mount = () => {
       const form = document.querySelector('#send_form');
       if (!form) return;
@@ -53,18 +59,21 @@ runSelectionHelper({
         holder = [...bar.children].find(row => row !== group && !row.id && row.classList.contains('qr--buttons'));
         if (!holder) {
           holder = document.createElement('div'); holder.className = 'qr--buttons';
+          removeEmptyHolder();
+          ownedHolder = holder;
           bar.append(holder);
         }
       }
       if (button.parentNode !== group) group.append(button);
       if (group.parentNode !== holder) holder.append(group);
+      removeEmptyHolder();
       if (fallback && fallback !== bar && !fallback.children.length) fallback.remove();
     };
     const observer = new MutationObserver(mount);
     observer.observe(document.body, { childList: true, subtree: true });
     mount();
     return () => {
-      observer.disconnect(); button.remove(); group.remove();
+      observer.disconnect(); button.remove(); group.remove(); removeEmptyHolder();
       const index = registry.indexOf(registration);
       if (index >= 0) registry.splice(index, 1);
       if (fallback && !fallback.children.length) fallback.remove();
