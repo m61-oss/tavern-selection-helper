@@ -495,7 +495,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.5.3', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.5.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -1388,6 +1388,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.5.4", [
+      "魔法棒菜单中的选中文字助手改用带双向箭头的 T 字图标。"
+    ]],
     ["v1.5.3", [
       "新增魔法棒菜单入口，点击「选中文字助手」即可打开设置。",
       "新增「辅助设置 → QR 入口」开关，默认开启。关闭后仍可通过魔法棒打开设置。"
@@ -1863,7 +1866,7 @@ export function runSelectionHelper(environment) {
   wand.className = 'list-group-item flex-container flexGap5 interactable';
   wand.setAttribute('role', 'button');
   wand.tabIndex = 0;
-  wand.innerHTML = '<span class="extensionsMenuExtensionButton fa-solid fa-i-cursor" aria-hidden="true"></span><span>选中文字助手</span>';
+  wand.innerHTML = '<span class="extensionsMenuExtensionButton fa-solid fa-text-width" aria-hidden="true"></span><span>选中文字助手</span>';
   function mountWand() {
     const menu = doc.getElementById('extensions_menu') || doc.getElementById('extensionsMenu');
     if (menu && wand.parentNode !== menu) menu.prepend(wand);

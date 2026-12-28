@@ -181,6 +181,7 @@ const server = http.createServer((req, res) => {
       await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div id="extensionsMenu"><span>其他入口</span></div>'));
       const wand = page.locator('#m61-selection-helper-wand');
       await wand.waitFor({ state: 'attached' });
+      assert.equal(await wand.locator('.fa-text-width').count(), 1);
       await qr.uncheck();
       assert.equal(await page.evaluate(() => persistedSettings.m61SelectionHelper.qrEnabled), false);
       assert.equal(await page.locator('#m61-selection-helper-settings').count(), 0);
