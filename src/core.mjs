@@ -495,7 +495,7 @@ export function runSelectionHelper(environment) {
     if (observedBody) mountObserver.observe(observedBody, { childList: true });
   }
   function status(phase, error = null) {
-    stopStartup.status = { version: '1.5.4', phase, updatedAt: Date.now(), error: error ? String(error) : null };
+    stopStartup.status = { version: '1.5.5', phase, updatedAt: Date.now(), error: error ? String(error) : null };
   }
   function stopStartup() {
     startupStopped = true;
@@ -610,6 +610,9 @@ export function runSelectionHelper(environment) {
   }
   config = config && typeof config === 'object' ? config : {};
   config = { deleteEnabled: config.deleteEnabled !== false, deleteConfirm: config.deleteConfirm !== false, replaceEnabled: config.replaceEnabled !== false, editEnabled: config.editEnabled !== false, persistentEye: config.persistentEye === true,
+    eyePosition: Number.isFinite(config.eyePosition?.x) && Number.isFinite(config.eyePosition?.y)
+      ? { x: config.eyePosition.x, y: config.eyePosition.y,
+          dock: ['left', 'right'].includes(config.eyePosition.dock) ? config.eyePosition.dock : 'none' } : null,
     qrEnabled: config.qrEnabled !== false,
     iosSelectionAvoidance: config.iosSelectionAvoidance === true,
     pinEnabled: config.pinEnabled !== false, pinHintSeen: config.pinHintSeen === true,
@@ -734,6 +737,13 @@ export function runSelectionHelper(environment) {
     #tsd-toolbar button:focus-visible,#tsd-float:focus-visible,#tsd-confirm button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
     #tsd-float{width:28px;height:28px;font-size:14px;border-radius:50%;touch-action:none;z-index:40}
     #tsd-float{color:var(--SmartThemeBodyColor,#eee);background:transparent;border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 45%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
+    body > #tsd-float[data-dock="left"]{transform:translateX(-50%)}
+    body > #tsd-float[data-dock="right"]{transform:translateX(50%)}
+    body > #tsd-float[data-dock].tsd-awake{transform:none}
+    @media (prefers-reduced-motion:no-preference){
+      body > #tsd-float[data-dock]{transition:transform 180ms cubic-bezier(.16,1,.3,1)}
+      body > #tsd-float[data-dock].tsd-settling{transition-property:left,transform}
+    }
     .captured-balls-container > #tsd-float{width:var(--tsd-captured-size,28px);height:var(--tsd-captured-size,28px)}
     #tsd-delete{color:inherit}
     .tsd-raw .tsd-source-diff::selection{background-color:rgba(199,148,94,.36)!important;color:var(--SmartThemeBodyColor,currentColor)!important}
@@ -1388,6 +1398,9 @@ export function runSelectionHelper(environment) {
   });
   /* RELEASE_NOTES_START */
   const releases = [
+    ["v1.5.5", [
+      "常驻小眼睛拖到屏幕左右边缘附近松手后会自动贴边，平时露出一半。拖回中间可自由放置，重新打开后记住位置。"
+    ]],
     ["v1.5.4", [
       "魔法棒菜单中的选中文字助手改用带双向箭头的 T 字图标。"
     ]],
@@ -1816,7 +1829,10 @@ export function runSelectionHelper(environment) {
   listen(inlineEditToggle, 'change', () => { config.editEnabled = inlineEditToggle.checked; saveConfig(); schedule(); });
   listen(persistentEyeToggle, 'change', () => {
     config.persistentEye = persistentEyeToggle.checked;
-    if (!config.persistentEye) restoreRaw(undefined, true);
+    if (!config.persistentEye) {
+      delete floating.dataset.dock;
+      restoreRaw(undefined, true);
+    }
     saveConfig();
   });
   listen(iosAvoidanceToggle, 'change', () => { config.iosSelectionAvoidance = iosAvoidanceToggle.checked; saveConfig(); schedule(); });
@@ -3277,8 +3293,12 @@ export function runSelectionHelper(environment) {
       if (!floating.hidden && !floatingManagedExternally()) {
         const v = viewport();
         const bounds = floating.getBoundingClientRect();
-        floatPosition = clampPoint(floatPosition?.x ?? v.left + v.width - bounds.width - 16, floatPosition?.y ?? v.top + v.height / 2, bounds.width, bounds.height, v);
-        position(floating, floatPosition);
+        if (config.persistentEye && !drag?.moved) {
+          placePersistentEye(bounds, v);
+        } else {
+          floatPosition = clampPoint(floatPosition?.x ?? v.left + v.width - bounds.width - 16, floatPosition?.y ?? v.top + v.height / 2, bounds.width, bounds.height, v);
+          position(floating, floatPosition);
+        }
       }
       if (!notice.hidden) layoutNotice(viewport());
     } catch (e) { hiddenReason = '界面更新报错'; updateError = String(e); toolbar.hidden = floating.hidden = true; console.warn('[Selection Delete]', e); }
@@ -3579,9 +3599,27 @@ export function runSelectionHelper(environment) {
     finally { busy = false; pending = null; overlay.hidden = true; accept.disabled = cancel.disabled = false; schedule(); }
   }
   listen(accept, 'click', commitDelete);
+  function placePersistentEye(bounds, v) {
+    const saved = config.eyePosition;
+    const point = clampPoint(v.left + (saved?.x ?? v.width - bounds.width - 16),
+      v.top + (saved?.y ?? v.height / 2), bounds.width, bounds.height, v);
+    if (saved?.dock === 'left') point.x = v.left;
+    if (saved?.dock === 'right') point.x = v.left + v.width - bounds.width;
+    if (saved && saved.dock !== 'none') floating.dataset.dock = saved.dock;
+    else delete floating.dataset.dock;
+    position(floating, point);
+  }
+  listen(floating, 'pointerenter', e => {
+    if (e.pointerType === 'mouse' && !floatingManagedExternally()) floating.classList.add('tsd-awake');
+  });
+  listen(floating, 'pointerleave', () => floating.classList.remove('tsd-awake'));
+  listen(floating, 'transitionend', e => {
+    if (e.propertyName === 'left') floating.classList.remove('tsd-settling');
+  });
   listen(floating, 'pointerdown', e => {
     if (floatingManagedExternally()) { suppressClick = false; return; }
-    if (e.button !== 0) return;
+    if (e.button !== 0 || drag) return;
+    floating.classList.remove('tsd-settling');
     e.preventDefault(); suppressClick = false;
     const rect = floating.getBoundingClientRect(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: rect.left, top: rect.top, moved: false };
     floating.setPointerCapture(e.pointerId);
@@ -3591,10 +3629,32 @@ export function runSelectionHelper(environment) {
     if (!drag || drag.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 6) drag.moved = true;
-    if (drag.moved) { const bounds = floating.getBoundingClientRect(); floatPosition = clampPoint(drag.left + dx, drag.top + dy, bounds.width, bounds.height, viewport()); position(floating, floatPosition); }
+    if (drag.moved) {
+      delete floating.dataset.dock;
+      const bounds = floating.getBoundingClientRect();
+      floatPosition = clampPoint(drag.left + dx, drag.top + dy, bounds.width, bounds.height, viewport());
+      position(floating, floatPosition);
+    }
   });
-  listen(floating, 'pointerup', e => { if (drag?.id === e.pointerId) { suppressClick = drag.moved; drag = null; } });
-  listen(floating, 'pointercancel', () => { drag = null; suppressClick = true; });
+  listen(floating, 'pointerup', e => {
+    if (drag?.id !== e.pointerId) return;
+    suppressClick = drag.moved;
+    drag = null;
+    if (!suppressClick || !config.persistentEye || floatingManagedExternally()) return;
+    const v = viewport(), bounds = floating.getBoundingClientRect();
+    const x = floatPosition.x - v.left, y = floatPosition.y - v.top;
+    const dock = x <= 56 ? 'left' : v.width - x - bounds.width <= 56 ? 'right' : 'none';
+    config.eyePosition = { x, y, dock };
+    floating.classList.remove('tsd-awake');
+    floating.classList.toggle('tsd-settling', dock !== 'none');
+    placePersistentEye(bounds, v);
+    floatPosition = null;
+    saveConfig();
+  });
+  listen(floating, 'pointercancel', e => {
+    if (drag?.id !== e.pointerId) return;
+    drag = null; suppressClick = true; schedule();
+  });
   listen(floating, 'click', () => {
     if (suppressClick) { suppressClick = false; return; }
     if (blocked() || pending || panelMode) return;

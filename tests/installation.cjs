@@ -715,6 +715,46 @@ const server = http.createServer((req, res) => {
         });
         if (order === 'extension') await page.waitForFunction(() => document.querySelector('#qr--bar #m61-selection-helper-settings'));
         await wand.click();
+        await page.locator('#tsd-persistent-eye').check();
+        await page.click('#tsd-panel-close');
+        await page.setViewportSize({ width: 390, height: 800 });
+        await page.evaluate(() => {
+          getSelection().removeAllRanges();
+          document.querySelector('.mes[mesid="2"]').scrollIntoView({ block: 'center' });
+        });
+        const eye = page.locator('#tsd-float');
+        await eye.waitFor({ timeout: 3000 });
+        const dragEye = async (x, y) => {
+          const box = await eye.boundingBox();
+          await page.mouse.move(Math.max(5, Math.min(385, box.x + box.width / 2)), box.y + box.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(x, y, { steps: 5 });
+          await page.mouse.up();
+          await page.mouse.move(190, 100);
+        };
+        const checkDock = async side => {
+          await page.waitForFunction(side => {
+            const r = document.querySelector('#tsd-float').getBoundingClientRect();
+            return r.width > 0 && Math.abs(r.left + r.width / 2 - (side === 'left' ? 0 : innerWidth)) < 1;
+          }, side, { timeout: 2000 });
+        };
+        await dragEye(40, 280);
+        await checkDock('left');
+        assert.equal(await page.locator('.tsd-raw').count(), 0);
+        await dragEye(190, 310);
+        assert.ok(Math.abs((await eye.boundingBox()).x - 176) < 18);
+        const touch = await page.context().newCDPSession(page);
+        const sendTouch = (type, x, y) => touch.send('Input.dispatchTouchEvent', {
+          type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+        });
+        const middle = await eye.boundingBox();
+        await sendTouch('touchStart', middle.x + middle.width / 2, middle.y + middle.height / 2);
+        await sendTouch('touchMove', 350, 360);
+        await sendTouch('touchEnd');
+        await checkDock('right');
+        const savedTop = (await eye.boundingBox()).y;
+        await page.evaluate(() => { document.querySelector('#extensions_menu').style.display = ''; });
+        await wand.click();
         await qr.uncheck();
         if (order === 'extension') assert.equal(await page.locator('#qr--bar').count(), 0);
         await page.evaluate(() => __tavernSelectionDeleteV1());
@@ -726,6 +766,19 @@ const server = http.createServer((req, res) => {
         assert.equal(await page.locator('#m61-selection-helper-settings').count(), 0);
         if (order === 'script') assert.equal(await page.evaluate(() => buttons.find(b => b.name === '选中文字助手设置').visible), false);
         await qr.check();
+        await page.click('#tsd-panel-close');
+        await page.setViewportSize({ width: 460, height: 800 });
+        await checkDock('right');
+        assert.ok(Math.abs((await eye.boundingBox()).y - savedTop) < 1);
+        await sendTouch('touchStart', 454, savedTop + 14);
+        await sendTouch('touchEnd');
+        await page.locator('.tsd-raw').first().waitFor({ timeout: 3000 });
+        await touch.detach();
+        await page.evaluate(() => { document.querySelector('#extensions_menu').style.display = ''; });
+        await wand.click();
+        await page.locator('#tsd-persistent-eye').uncheck();
+        await page.click('#tsd-panel-close');
+        await eye.waitFor({ state: 'hidden', timeout: 3000 });
       }
       assert.deepEqual(errors, []);
       await page.evaluate(() => __tavernSelectionDeleteV1());
